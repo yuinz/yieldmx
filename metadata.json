@@ -1,0 +1,6 @@
+{
+  "name": "YieldMax FX",
+  "description": "Premium fractional stocks trading and high-yield FX currency custody portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

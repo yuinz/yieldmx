@@ -1,0 +1,291 @@
+/**
+ * db.ts — Firebase Firestore data service.
+ * All app state is persisted here. No localStorage, no simulation.
+ */
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  collection,
+  addDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  orderBy,
+  Unsubscribe,
+} from 'firebase/firestore';
+import { initializeApp, getApps } from 'firebase/app';
+import firebaseConfig from '../../firebase-applet-config.json';
+import type { Account, Transaction, Wallet } from '../types';
+
+// Ensure Firebase is only initialized once
+const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+export const db = firebaseConfig.firestoreDatabaseId 
+  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+  : getFirestore(app);
+
+// ─── Default seed data for a brand-new user ───────────────────────────────────
+
+const DEFAULT_ACCOUNT: Omit<Account, 'id'> = {
+  clearing_account_id: 'clg_partner_ch_00192',
+  compliance_status: 'APPROVED',
+  balances: {
+    cash_settled: 9080.20,
+    buying_power: 9080.20,
+    pending_deposits: 0,
+  },
+  connected_bank: {
+    id: 'bank-1',
+    name: 'Chase Online',
+    mask: '•••• 4291',
+    type: 'Checking',
+  },
+};
+
+const DEFAULT_PORTFOLIO: Portfolio = {
+  tsla_shares: 15.9452,
+  avg_price: 195.00,
+};
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+export interface Portfolio {
+  tsla_shares: number;
+  avg_price: number;
+}
+
+export interface UserData {
+  account: Account;
+  portfolio: Portfolio;
+  transactions: Transaction[];
+  wallets: Wallet[];
+}
+
+// ─── Initialise a new user document if it doesn't exist ──────────────────────
+
+export async function initUserData(uid: string): Promise<void> {
+  const accountRef = doc(db, 'users', uid, 'data', 'account');
+  const snap = await getDoc(accountRef);
+  if (snap.exists()) return; // Already initialised
+
+  const batch: Promise<void>[] = [
+    setDoc(accountRef, { id: uid, ...DEFAULT_ACCOUNT }),
+    setDoc(doc(db, 'users', uid, 'data', 'portfolio'), DEFAULT_PORTFOLIO),
+  ];
+
+  // Seed one starting transaction
+  const txRef = collection(db, 'users', uid, 'transactions');
+  batch.push(
+    addDoc(txRef, {
+      account_id: uid,
+      type: 'DEPOSIT',
+      amount: 1000.00,
+      status: 'SETTLED',
+      timestamp: new Date('2026-06-10T14:30:00.000Z').toISOString(),
+      bankToken: 'bank-1',
+    } satisfies Omit<Transaction, 'id'>).then(() => {})
+  );
+
+  await Promise.all(batch);
+}
+
+// ─── Real-time listener — returns an unsubscribe fn ──────────────────────────
+
+export function subscribeUserData(
+  uid: string,
+  onChange: (data: UserData) => void
+): Unsubscribe {
+  let account: Account | null = null;
+  let portfolio: Portfolio | null = null;
+  let transactions: Transaction[] = [];
+  let wallets: Wallet[] = [];
+
+  const emit = () => {
+    if (account && portfolio) {
+      onChange({ account, portfolio, transactions, wallets });
+    }
+  };
+
+  const unsubAccount = onSnapshot(
+    doc(db, 'users', uid, 'data', 'account'),
+    (snap) => {
+      if (snap.exists()) {
+        account = { id: uid, ...(snap.data() as Omit<Account, 'id'>) };
+        emit();
+      }
+    }
+  );
+
+  const unsubPortfolio = onSnapshot(
+    doc(db, 'users', uid, 'data', 'portfolio'),
+    (snap) => {
+      if (snap.exists()) {
+        portfolio = snap.data() as Portfolio;
+        emit();
+      }
+    }
+  );
+
+  const unsubTx = onSnapshot(
+    query(
+      collection(db, 'users', uid, 'transactions'),
+      orderBy('timestamp', 'desc')
+    ),
+    (snap) => {
+      transactions = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Transaction, 'id'>) }));
+      emit();
+    }
+  );
+
+  const unsubWallets = onSnapshot(
+    collection(db, 'users', uid, 'wallets'),
+    (snap) => {
+      wallets = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Wallet, 'id'>) }));
+      emit();
+    }
+  );
+
+  return () => {
+    unsubAccount();
+    unsubPortfolio();
+    unsubTx();
+    unsubWallets();
+  };
+}
+
+// ─── Account mutations ────────────────────────────────────────────────────────
+
+export async function updateAccount(uid: string, fields: Partial<Account>): Promise<void> {
+  await updateDoc(doc(db, 'users', uid, 'data', 'account'), fields as Record<string, unknown>);
+}
+
+export async function updateBalances(
+  uid: string,
+  balances: Account['balances']
+): Promise<void> {
+  await updateDoc(doc(db, 'users', uid, 'data', 'account'), { balances });
+}
+
+// ─── Portfolio mutations ──────────────────────────────────────────────────────
+
+export async function updatePortfolio(uid: string, portfolio: Portfolio): Promise<void> {
+  await setDoc(doc(db, 'users', uid, 'data', 'portfolio'), portfolio);
+}
+
+// ─── Transaction mutations ────────────────────────────────────────────────────
+
+export async function addTransaction(
+  uid: string,
+  tx: Omit<Transaction, 'id'>
+): Promise<string> {
+  const ref = await addDoc(collection(db, 'users', uid, 'transactions'), tx);
+  return ref.id;
+}
+
+// ─── Wallet mutations ─────────────────────────────────────────────────────────
+
+export async function addWallet(
+  uid: string,
+  wallet: Omit<Wallet, 'id'>
+): Promise<string> {
+  const ref = await addDoc(collection(db, 'users', uid, 'wallets'), wallet);
+  return ref.id;
+}
+
+export async function deleteWallet(uid: string, walletId: string): Promise<void> {
+  await deleteDoc(doc(db, 'users', uid, 'wallets', walletId));
+}
+
+// ─── Admin requests management ───────────────────────────────────────────────
+
+export interface AdminRequest {
+  id: string;
+  userId: string;
+  userEmail: string;
+  transactionId: string;
+  type: 'DEPOSIT' | 'WITHDRAWAL';
+  method: 'WIRE' | 'CRYPTO';
+  amount: number;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  timestamp: string;
+  screenshotBase64?: string;
+  withdrawalAddress?: string;
+  wireBankName?: string;
+  wireRouting?: string;
+  wireAccount?: string;
+  wireBeneficiary?: string;
+}
+
+export async function addAdminRequest(req: Omit<AdminRequest, 'id'>): Promise<string> {
+  const ref = await addDoc(collection(db, 'admin_requests'), req);
+  return ref.id;
+}
+
+export function subscribeAdminRequests(onChange: (requests: AdminRequest[]) => void): Unsubscribe {
+  return onSnapshot(
+    query(collection(db, 'admin_requests'), orderBy('timestamp', 'desc')),
+    (snap) => {
+      const requests = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<AdminRequest, 'id'>),
+      }));
+      onChange(requests);
+    }
+  );
+}
+
+export async function approveDepositRequest(req: AdminRequest): Promise<void> {
+  await updateDoc(doc(db, 'admin_requests', req.id), { status: 'APPROVED' });
+  await updateDoc(doc(db, 'users', req.userId, 'transactions', req.transactionId), {
+    status: 'SETTLED',
+  });
+
+  const accountRef = doc(db, 'users', req.userId, 'data', 'account');
+  const accountSnap = await getDoc(accountRef);
+  if (accountSnap.exists()) {
+    const acc = accountSnap.data() as Account;
+    const balances = {
+      ...acc.balances,
+      cash_settled: (acc.balances.cash_settled || 0) + req.amount,
+      buying_power: (acc.balances.buying_power || 0) + req.amount,
+    };
+    await updateDoc(accountRef, { balances });
+  }
+}
+
+export async function rejectDepositRequest(req: AdminRequest): Promise<void> {
+  await updateDoc(doc(db, 'admin_requests', req.id), { status: 'REJECTED' });
+  await updateDoc(doc(db, 'users', req.userId, 'transactions', req.transactionId), {
+    status: 'FAILED',
+  });
+}
+
+export async function approveWithdrawalRequest(req: AdminRequest): Promise<void> {
+  await updateDoc(doc(db, 'admin_requests', req.id), { status: 'APPROVED' });
+  await updateDoc(doc(db, 'users', req.userId, 'transactions', req.transactionId), {
+    status: 'SETTLED',
+  });
+
+  // Deduct balance now that admin has approved the withdrawal
+  const accountRef = doc(db, 'users', req.userId, 'data', 'account');
+  const accountSnap = await getDoc(accountRef);
+  if (accountSnap.exists()) {
+    const acc = accountSnap.data() as Account;
+    const balances = {
+      ...acc.balances,
+      cash_settled: Math.max(0, (acc.balances.cash_settled || 0) - req.amount),
+      buying_power: Math.max(0, (acc.balances.buying_power || 0) - req.amount),
+    };
+    await updateDoc(accountRef, { balances });
+  }
+}
+
+export async function rejectWithdrawalRequest(req: AdminRequest): Promise<void> {
+  await updateDoc(doc(db, 'admin_requests', req.id), { status: 'REJECTED' });
+  await updateDoc(doc(db, 'users', req.userId, 'transactions', req.transactionId), {
+    status: 'FAILED',
+  });
+  // Balance is NOT modified — nothing was deducted when the request was submitted.
+}
