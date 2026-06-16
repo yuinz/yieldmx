@@ -38,6 +38,14 @@ import AdminPortal from './components/AdminPortal';
 import { sendTelegramNotification } from './utils/telegram';
 import { getLiveCoinRates, DEFAULT_COIN_RATES } from './utils/coingecko';
 
+// Image asset imports to prevent broken paths
+import aboutUsHeritageImg from './assets/images/about_us_heritage_1781381165609.jpg';
+import contactHqCenterImg from './assets/images/contact_hq_center_1781381180614.jpg';
+import teslaHoldingImg from './assets/images/tesla_holding_1781371029055.jpg';
+import tslaCybertruckHeroImg from './assets/images/tsla_cybertruck_hero_1781368929683.jpg';
+import vanguardHeroBannerImg from './assets/images/vanguard_hero_banner_1781368143236.jpg';
+import tslaTradingTerminalImg from './assets/images/tsla_trading_terminal.png';
+
 // Static reference price — live chart is provided by TradingView
 const TSLA_PRICE = 214.50;
 
@@ -123,8 +131,10 @@ export default function App() {
   const [plaidSelectedBank, setPlaidSelectedBank] = useState('Chase Bank');
 
   // ── Landing page ──────────────────────────────────────────────────────────
-  const [isLandingSidebarOpen, setIsLandingSidebarOpen] = useState(false);
   const [landingActivePage, setLandingActivePage] = useState<'home' | 'about' | 'contact'>('home');
+  const [currentSlide, setCurrentSlide] = useState(0);
+  const [calcAmount, setCalcAmount] = useState(1000);
+  const [faqOpenIndex, setFaqOpenIndex] = useState<number | null>(null);
 
   // ── Contact form ──────────────────────────────────────────────────────────
   const [contactName, setContactName] = useState('');
@@ -805,126 +815,257 @@ export default function App() {
       {currentPage === 'landing' && (
         <div className="flex-1 flex flex-col bg-white select-text">
 
-          {/* Landing Side-Drawer */}
-          <AnimatePresence>
-            {isLandingSidebarOpen && (
-              <>
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} exit={{ opacity: 0 }}
-                  onClick={() => setIsLandingSidebarOpen(false)}
-                  className="fixed inset-0 bg-black z-50 cursor-pointer" />
-                <motion.div initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}
-                  transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-                  className="fixed top-0 bottom-0 left-0 w-80 bg-white border-r border-slate-200 z-50 shadow-2xl flex flex-col p-6 overflow-y-auto">
-                  <div className="flex justify-between items-center pb-4 border-b border-slate-100 select-none">
-                    <span className="font-bold text-[#A81C24] uppercase tracking-tight text-sm font-sans flex items-center gap-1.5">
-                      <Sparkles className="h-4 w-4" /><span>TSLA TRADE DESK</span>
-                    </span>
-                    <button type="button" onClick={() => setIsLandingSidebarOpen(false)}
-                      className="p-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold cursor-pointer transition-colors">✕</button>
-                  </div>
-                  <div className="flex-1 py-8 space-y-4">
-                    <span className="text-[9px] font-mono font-black text-slate-400 uppercase tracking-widest block select-none">Navigation Channels</span>
-                    {(['home', 'about', 'contact'] as const).map((page, i) => (
-                      <button key={page} type="button"
-                        onClick={() => { setLandingActivePage(page); setIsLandingSidebarOpen(false); }}
-                        className={`w-full p-3 rounded-xl border text-left font-bold text-xs uppercase tracking-wider flex items-center justify-between transition-all cursor-pointer ${landingActivePage === page ? 'bg-[#A81C24] text-white border-red-500 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}>
-                        <span>{['🏠 Home', 'ℹ️ About Us', '✉️ Contact Us'][i]}</span>
-                        <span className="text-[10px] font-mono text-slate-400">0{i + 1}</span>
-                      </button>
-                    ))}
-                    <div className="h-px bg-slate-200 my-6" />
-                    <span className="text-[9px] font-mono font-black text-slate-400 uppercase tracking-widest block select-none">Market Interaction</span>
-                    <button type="button" onClick={() => { setCurrentPage('dashboard'); setIsLandingSidebarOpen(false); }}
-                      className="w-full p-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-left font-bold text-xs uppercase tracking-wider flex items-center justify-between transition-all cursor-pointer">
-                      <span>📈 Real-Time TSLA Price</span><ArrowRight className="h-4 w-4" />
-                    </button>
-                    <button type="button" onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); setIsLandingSidebarOpen(false); }}
-                      className="w-full p-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-left font-bold text-xs uppercase tracking-wider flex items-center justify-between transition-all cursor-pointer">
-                      <span>⚡ Open Trading Wallet</span><Check className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="pt-4 border-t border-slate-150 select-none text-center">
-                    <p className="text-[9px] font-mono text-slate-400">APEX LEDGER TECHNOLOGY CORP</p>
-                    <p className="text-[8px] font-mono text-slate-300">CALIFORNIA | REVISION 2026</p>
-                  </div>
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
-
           {/* Header */}
-          <header className="sticky top-0 z-40 bg-[#A81C24] text-white px-4 md:px-8 py-4 flex items-center justify-between shadow-sm select-none">
+          <header className="sticky top-0 z-40 bg-[#A81C24] text-white px-4 md:px-8 py-3.5 flex items-center justify-between shadow-md select-none border-b border-red-850">
             <div className="flex items-center gap-3">
-              <button type="button" onClick={() => setIsLandingSidebarOpen(true)}
-                className="p-1.5 px-3 bg-white text-slate-900 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer font-sans shadow-sm hover:bg-slate-50">
-                <Menu className="h-4 w-4" /><span>MENU</span>
-              </button>
-              <div className="flex items-center gap-3 select-none">
+              {/* Brand Logo & Title */}
+              <div className="flex items-center gap-2.5 select-none cursor-pointer" onClick={() => setLandingActivePage('home')}>
                 <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 border border-white/20 flex items-center justify-center shadow-lg shrink-0 relative overflow-hidden group">
                   <div className="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors" />
                   <TrendingUp className="h-5 w-5 text-white relative z-10" strokeWidth={3} />
                 </div>
-                <div className="hidden sm:block">
-                  <span className="font-sans font-black text-sm tracking-tight block uppercase text-white">YieldMax FX</span>
-                  <span className="text-[9px] font-mono tracking-widest text-red-200 opacity-90 font-medium uppercase mt-0.5 block">High-Yield Stocks</span>
+                <div>
+                  <span className="font-sans font-black text-sm tracking-tight block uppercase text-white leading-none">YieldMax FX</span>
+                  <span className="text-[9px] font-mono tracking-widest text-red-200 opacity-90 font-medium uppercase mt-0.5 block leading-none">EQUITIES & FX CUSTODY</span>
                 </div>
               </div>
-              <div className="hidden md:flex items-center gap-6 ml-6 font-sans text-xs font-bold uppercase tracking-wider">
+
+              {/* Desktop Inline Navigation Links */}
+              <div className="hidden md:flex items-center gap-6 ml-8 font-sans text-xs font-bold uppercase tracking-wider">
                 {(['home', 'about', 'contact'] as const).map((p) => (
                   <button key={p} type="button" onClick={() => setLandingActivePage(p)}
-                    className={`hover:text-white transition-colors cursor-pointer ${landingActivePage === p ? 'text-white border-b border-white pb-0.5' : 'text-slate-300'}`}>
+                    className={`hover:text-white transition-colors cursor-pointer relative py-1 ${landingActivePage === p ? 'text-white font-extrabold border-b-2 border-white' : 'text-red-200/80 hover:text-white'}`}>
                     {p === 'home' ? 'Home' : p === 'about' ? 'About Us' : 'Contact Us'}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="flex items-center gap-1 sm:hidden">
-              <span className="font-extrabold text-sm tracking-tight uppercase leading-none font-sans">YieldMax FX</span>
-            </div>
-            <div className="flex items-center gap-2">
+
+            {/* Right-side action buttons */}
+            <div className="flex items-center gap-3">
+              {/* Mobile-only inline navigation mini-menu to replace the sidebar */}
+              <div className="flex md:hidden items-center gap-2.5 font-sans text-[10px] font-bold uppercase tracking-wide border-r border-white/10 pr-2.5 mr-0.5">
+                {(['home', 'about', 'contact'] as const).map((p) => (
+                  <button key={p} type="button" onClick={() => setLandingActivePage(p)}
+                    className={`hover:text-white transition-colors cursor-pointer px-1.5 py-1 rounded-md ${landingActivePage === p ? 'bg-white/10 text-white' : 'text-red-200/80'}`}>
+                    {p === 'home' ? 'Home' : p === 'about' ? 'About' : 'Contact'}
+                  </button>
+                ))}
+              </div>
               <button type="button" onClick={() => { setCurrentPage('login'); setLoginErrorMessage(''); }}
-                className="px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold font-sans text-[11px] uppercase tracking-wider text-white transition-all cursor-pointer">SIGN IN</button>
+                className="px-3 md:px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold font-sans text-[10px] md:text-[11px] uppercase tracking-wider text-white transition-all cursor-pointer">
+                Sign In
+              </button>
               <button type="button" onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }}
-                className="px-4 py-2 bg-white hover:bg-slate-100 rounded-xl font-bold font-sans text-[11px] uppercase tracking-wider text-emerald-700 transition-all shadow-sm cursor-pointer">GET STARTED</button>
+                className="px-3 md:px-4 py-2 bg-white hover:bg-slate-100 rounded-xl font-bold font-sans text-[10px] md:text-[11px] uppercase tracking-wider text-[#A81C24] transition-all shadow-sm cursor-pointer">
+                Get Started
+              </button>
             </div>
           </header>
 
           {/* Home page */}
           {landingActivePage === 'home' && (
             <>
-              <div className="bg-[#A81C24] text-white overflow-hidden py-12 md:py-20 relative px-4 md:px-8 border-b border-slate-200">
+              {/* Hero Section */}
+              <div className="bg-[#A81C24] text-white overflow-hidden py-12 md:py-20 relative px-4 md:px-8 border-b border-red-800">
                 <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
                   <div className="lg:col-span-12 xl:col-span-7 space-y-6">
-                    <div className="inline-flex items-center gap-1.5 bg-red-950/40 border border-red-400/20 px-3.5 py-1 rounded-full font-mono text-[10px] uppercase font-bold tracking-wider select-none">
-                      <span className="animate-pulse bg-emerald-400 h-2 w-2 rounded-full inline-block" />
-                      <span>Instant Fractional Trading</span>
-                    </div>
-                    <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold text-white leading-tight tracking-tight uppercase font-sans">Own Tesla Shares with Zero Commissions</h1>
+                    <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold text-white leading-tight tracking-tight uppercase font-sans">
+                      Own Tesla Shares with Zero Commissions
+                    </h1>
                     <p className="text-sm sm:text-base text-red-100 font-medium max-w-2xl leading-relaxed font-sans">
                       Invest in the future of mobility with as little as $1. A focused, high-performance platform for TSLA stock, built with institutional-grade security for serious, single-stock wealth building.
                     </p>
                     <div className="flex flex-col sm:flex-row gap-4 pt-4">
                       <button type="button" onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }}
-                        className="px-8 py-4 bg-white hover:bg-slate-50 text-slate-900 border border-slate-100 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">Get Started Instantly</button>
+                        className="px-8 py-4 bg-white hover:bg-slate-55 text-slate-900 border border-slate-100 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">
+                        Get Started Instantly
+                      </button>
                       <button type="button" onClick={() => setCurrentPage('dashboard')}
-                        className="px-8 py-4 bg-[#A81C24] hover:bg-red-700 text-white border border-red-500 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">View Real-Time $TSLA Price</button>
+                        className="px-8 py-4 bg-[#A81C24] hover:bg-red-700 text-white border border-red-500 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">
+                        View Real-Time $TSLA Price
+                      </button>
                     </div>
-                    <p className="text-[10px] text-red-200/90 font-mono italic select-none pt-2 font-bold tracking-wider">★ BUILT FOR PRECISION AND CLARITY. JOIN MILLIONS OF FOCUSED INVESTORS.</p>
+                    <p className="text-[10px] text-red-200/90 font-mono italic select-none pt-2 font-bold tracking-wider">
+                      ★ BUILT FOR PRECISION AND CLARITY. JOIN FOCUSED INVESTORS GLOBAL DESK.
+                    </p>
                   </div>
                   <div className="lg:col-span-12 xl:col-span-5 relative w-full flex justify-center pt-6 xl:pt-0">
-                    <div className="w-full max-w-md bg-white border border-slate-150 rounded-3xl p-3 shadow-lg hover:scale-[1.02] transition-all duration-500 relative overflow-hidden group">
-                      <div className="aspect-[4/3] rounded-2xl overflow-hidden relative bg-slate-900 border border-slate-800">
-                        <img src="/src/assets/images/tesla_holding_1781371029055.jpg" alt="Modern Tesla Vehicle Interface" referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-[4000ms]" />
-                        <div className="absolute inset-0 bg-gradient-to-t from-red-950/70 via-transparent to-transparent pointer-events-none" />
-                        <div className="absolute bottom-4 left-4 right-4 bg-slate-950/80 backdrop-blur-md border border-white/10 p-2.5 rounded-xl text-[9px] text-slate-300 select-none flex justify-between items-center font-sans font-medium uppercase">
-                          <div><span className="font-bold text-white block">Visual Asset: Model S Platform</span><span>Source: Apex Direct Clearance Registry</span></div>
-                          <span className="text-emerald-400 font-bold tracking-wider">● LIVE POWER</span>
-                        </div>
+                    <div className="w-full max-w-lg bg-slate-900 border border-red-800/20 rounded-3xl p-2 shadow-2xl hover:scale-[1.01] transition-transform duration-500 overflow-hidden relative">
+                      <div className="aspect-[4/3] rounded-2xl overflow-hidden relative bg-slate-950 border border-slate-800">
+                        <img src={tslaTradingTerminalImg} alt="Tesla Fractional Equities Desk" className="w-full h-full object-cover" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent pointer-events-none" />
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
+
+              {/* Live Market Scrolling Ticker */}
+              <div className="bg-slate-900 border-b border-slate-800 py-3 overflow-hidden select-none">
+                <div className="flex whitespace-nowrap animate-marquee">
+                  <div className="flex gap-12 text-[10px] font-mono font-bold tracking-wider text-slate-300 uppercase shrink-0">
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> TSLA: $214.50 <span className="text-emerald-400">+2.45%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> USD/EUR: 0.9252 <span className="text-emerald-400">+0.12%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-red-400 rotate-180" /> USD/GBP: 0.7844 <span className="text-red-400">-0.05%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> USD/CHF: 0.8841 <span className="text-emerald-400">+0.18%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> BTC/USD: $67,412.50 <span className="text-emerald-400">+1.89%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> ETH/USD: $3,450.80 <span className="text-emerald-400">+0.95%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> TSLA: $214.50 <span className="text-emerald-400">+2.45%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> USD/EUR: 0.9252 <span className="text-emerald-400">+0.12%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-red-400 rotate-180" /> USD/GBP: 0.7844 <span className="text-red-400">-0.05%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> USD/CHF: 0.8841 <span className="text-emerald-400">+0.18%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> BTC/USD: $67,412.50 <span className="text-emerald-400">+1.89%</span></span>
+                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> ETH/USD: $3,450.80 <span className="text-emerald-400">+0.95%</span></span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Busy Framer-Motion Carousel Section */}
+              <div className="max-w-7xl mx-auto w-full px-4 md:px-8 py-12 animate-fade-in">
+                <div className="text-center space-y-3 mb-8 select-none">
+                  <h2 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight uppercase font-sans">
+                    Operational Divisions & Allocation Desks
+                  </h2>
+                  <div className="w-12 h-1 bg-[#A81C24] mx-auto rounded-full" />
+                </div>
+
+                <div className="relative w-full h-[400px] md:h-[500px] rounded-3xl overflow-hidden shadow-2xl border border-slate-200 bg-slate-900 group">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={currentSlide}
+                      initial={{ opacity: 0, scale: 1.03 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.97 }}
+                      transition={{ duration: 0.55 }}
+                      className="absolute inset-0 w-full h-full"
+                    >
+                      <img
+                        src={[
+                          tslaTradingTerminalImg,
+                          tslaCybertruckHeroImg,
+                          vanguardHeroBannerImg,
+                          teslaHoldingImg
+                        ][currentSlide]}
+                        alt="Operational Division"
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-transparent" />
+                      
+                      <div className="absolute bottom-0 inset-x-0 p-6 md:p-12 text-white flex flex-col justify-end">
+                        <div className="max-w-3xl space-y-3">
+                          <h3 className="text-lg md:text-2xl font-black uppercase tracking-tight font-sans text-white">
+                            {[
+                              "Sovereign TSLA Custody Engine",
+                              "Autonomous Mobility Allocations",
+                              "Institutional Custody Link",
+                              "Strategic Asset Allocation Desk"
+                            ][currentSlide]}
+                          </h3>
+                          <p className="text-[11px] md:text-xs text-slate-300 font-light leading-relaxed max-w-2xl font-sans">
+                            {[
+                              "Direct clearing with premium counterparties ensuring zero retail fragmentation and rapid settlement.",
+                              "Tap into direct exposure of underlying electric fleet and energy network valuations.",
+                              "Secured through leading Tier-1 banking partners and sovereign clearing networks.",
+                              "Maximize yield generation via specialized high-income fractional coverage strategies."
+                            ][currentSlide]}
+                          </p>
+                          
+                          <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/10 mt-6 max-w-xl">
+                            {[
+                              [
+                                { label: "Clearing Latency", value: "< 5ms" },
+                                { label: "Order Routing", value: "Direct Reg T" },
+                                { label: "Execution Model", value: "Fully Backed" }
+                              ],
+                              [
+                                { label: "Fractional Minimum", value: "$1.00 USD" },
+                                { label: "Daily Volume", value: "$4.8M+" },
+                                { label: "Settlement", value: "T+0 Real-Time" }
+                              ],
+                              [
+                                { label: "Custody Partners", value: "Apex / Apex Pro" },
+                                { label: "Insurance Cap", value: "$500k SIPC Limit" },
+                                { label: "Audit Frequency", value: "Daily Verification" }
+                              ],
+                              [
+                                { label: "Target Yield", value: "14.8% Projected" },
+                                { label: "Custodial Structure", value: "Direct Solvency" },
+                                { label: "Clearing Vaults", value: "Off-Balance Sheet" }
+                              ]
+                            ][currentSlide].map((m) => (
+                              <div key={m.label} className="space-y-1">
+                                <span className="block text-[8px] font-mono tracking-widest text-slate-400 uppercase font-semibold">{m.label}</span>
+                                <span className="block text-[11px] md:text-xs font-black text-white font-sans">{m.value}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
+
+                  <div className="absolute bottom-6 right-6 md:right-12 z-20 flex gap-1.5">
+                    {[0, 1, 2, 3].map((idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setCurrentSlide(idx)}
+                        className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${currentSlide === idx ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/60'}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Yield Calculator Section */}
+              <div className="bg-white border-y border-slate-100 py-12 px-4 md:px-8">
+                <div className="max-w-4xl mx-auto bg-slate-50 border border-slate-200/60 p-6 md:p-10 rounded-3xl shadow-xl">
+                  <div className="space-y-6">
+                    <div className="text-center space-y-2 select-none">
+                      <h3 className="text-lg md:text-xl font-bold uppercase tracking-tight text-slate-900 font-sans">Projected Yield Estimator</h3>
+                      <p className="text-xs text-slate-500 font-light leading-relaxed max-w-lg mx-auto">
+                        Simulate your capital growth. Estimate your TSLA fractional shares and projected dividend yields instantly.
+                      </p>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="flex justify-between items-center text-[10px] font-mono uppercase font-bold text-slate-700 select-none">
+                        <span>Allocation Principal</span>
+                        <span className="text-xs font-sans font-black text-[#A81C24] bg-red-50 border border-red-100 px-3 py-1 rounded-lg">
+                          ${calcAmount.toLocaleString()} USD
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="100"
+                        max="25000"
+                        step="100"
+                        value={calcAmount}
+                        onChange={(e) => setCalcAmount(Number(e.target.value))}
+                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#A81C24] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 border-t border-slate-200">
+                      <div className="bg-white p-4 rounded-xl border border-slate-200/80">
+                        <span className="block text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest leading-none">Fractional TSLA Share Equity</span>
+                        <span className="block text-base font-black text-slate-800 mt-2">{(calcAmount / TSLA_PRICE).toFixed(3)} Shares</span>
+                      </div>
+                      <div className="bg-white p-4 rounded-xl border border-slate-200/80">
+                        <span className="block text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest leading-none">Est. Monthly Dividend Return</span>
+                        <span className="block text-base font-black text-emerald-600 mt-2">${(calcAmount * 0.148 / 12).toFixed(2)} USD</span>
+                      </div>
+                      <div className="bg-white p-4 rounded-xl border border-slate-200/80">
+                        <span className="block text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest leading-none">Est. Annualized Yield (14.8% APY)</span>
+                        <span className="block text-base font-black text-emerald-600 mt-2">${(calcAmount * 0.148).toFixed(2)} USD</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Why Choose Section */}
               <div className="bg-slate-50 py-14 md:py-20 px-4 md:px-8 border-b border-slate-200">
                 <div className="max-w-7xl mx-auto space-y-12">
                   <div className="text-center space-y-3 select-none">
@@ -942,11 +1083,113 @@ export default function App() {
                           <div className="h-11 w-11 rounded-xl bg-red-50 flex items-center justify-center"><Icon className="h-5 w-5 text-[#A81C24]" /></div>
                           <div className="space-y-1">
                             <h4 className="font-bold text-[#111827] text-sm uppercase tracking-wider font-sans">{title}</h4>
-                            <p className="text-xs text-slate-600 font-light leading-relaxed font-sans">{desc}</p>
+                            <p className="text-xs text-slate-650 font-light leading-relaxed font-sans">{desc}</p>
                           </div>
                         </div>
                       </div>
                     ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Custody Infrastructure */}
+              <div className="bg-white py-16 px-4 md:px-8 border-b border-slate-200">
+                <div className="max-w-7xl mx-auto space-y-12">
+                  <div className="text-center space-y-2 select-none">
+                    <h3 className="text-xl md:text-2xl font-bold uppercase tracking-tight text-slate-900 font-sans">Institutional Security Layout</h3>
+                    <p className="text-xs text-slate-500 font-light leading-relaxed max-w-lg mx-auto">
+                      Our infrastructure partners are built from the ground up for strict capital solvency and secure fractional clearing.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+                    {[
+                      {
+                        title: "Tier-1 Assets Custody",
+                        desc: "TSLA shares are held under direct custody with qualified institutional counterparties, maintaining segregated ledgers."
+                      },
+                      {
+                        title: "SIPC Covered Partners",
+                        desc: "Equities clearing accounts are protected by our partners under standard SIPC insurance up to $500,000 limits."
+                      },
+                      {
+                        title: "End-to-End Cryptography",
+                        desc: "Every cash balance adjustment and wire deposit receipt is secured using 256-bit SSL encryption and full TLS handshakes."
+                      },
+                      {
+                        title: "Audited Ledger Solvency",
+                        desc: "All portfolio assets, cash positions, and balance reserves are verified and cleared through daily administrative checks."
+                      }
+                    ].map((item, idx) => (
+                      <div key={idx} className="space-y-3.5">
+                        <div className="h-8 w-8 rounded-lg bg-[#A81C24]/10 text-[#A81C24] flex items-center justify-center font-black text-xs font-mono">
+                          0{idx + 1}
+                        </div>
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-sans">{item.title}</h4>
+                        <p className="text-[11px] text-slate-650 font-light leading-relaxed font-sans">{item.desc}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* FAQ Accordion Section */}
+              <div className="bg-slate-50 py-16 px-4 md:px-8 border-b border-slate-200">
+                <div className="max-w-3xl mx-auto space-y-10">
+                  <div className="text-center space-y-2 select-none">
+                    <h3 className="text-xl md:text-2xl font-bold uppercase tracking-tight text-slate-900 font-sans">Frequently Asked Questions</h3>
+                    <p className="text-xs text-slate-500 font-light leading-relaxed">
+                      Common operational details concerning YieldMax FX balances, trades, and clearance.
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    {[
+                      {
+                        question: "How do fractional shares work at YieldMax FX?",
+                        answer: "Our clearing engines work directly with Reg T regulated prime brokers to acquire genuine shares of TSLA. We split these shares into fractional portions down to 0.001 units, maintaining strict 1:1 asset backing in separate custody."
+                      },
+                      {
+                        question: "What deposit methods are currently supported?",
+                        answer: "We support secure Wire Transfers and automated NOWPayments integrations. Wire details are available in the funding portal, and deposits are approved securely by our operations team."
+                      },
+                      {
+                        question: "How is the annualized dividend yield calculated?",
+                        answer: "The projected yield of 14.8% is calculated based on distribution projections from active TSLA yield strategies and high-income underlying assets managed by professional clearing desks."
+                      },
+                      {
+                        question: "Is my personal data and identity secure?",
+                        answer: "Yes, we implement standard KYC compliance protocols and secure SSN/ID verification, storing data under high-grade offsite encryption databases with strict admin-only read controls."
+                      }
+                    ].map((item, idx) => {
+                      const isOpen = faqOpenIndex === idx;
+                      return (
+                        <div key={idx} className="border-b border-slate-200 pb-4">
+                          <button
+                            type="button"
+                            onClick={() => setFaqOpenIndex(isOpen ? null : idx)}
+                            className="w-full flex justify-between items-center text-left py-2 font-bold text-xs uppercase tracking-wider text-slate-800 hover:text-[#A81C24] transition-colors cursor-pointer"
+                          >
+                            <span>{item.question}</span>
+                            <span className="text-sm font-bold font-mono">{isOpen ? '−' : '+'}</span>
+                          </button>
+                          <AnimatePresence initial={false}>
+                            {isOpen && (
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.2 }}
+                                className="overflow-hidden"
+                              >
+                                <p className="text-xs text-slate-650 font-light leading-relaxed mt-2 pt-1 font-sans">
+                                  {item.answer}
+                                </p>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -955,7 +1198,7 @@ export default function App() {
 
           {/* About page */}
           {landingActivePage === 'about' && (
-            <div className="max-w-7xl mx-auto py-12 md:py-16 px-4 md:px-8 space-y-12 select-text">
+            <div className="max-w-7xl mx-auto py-12 md:py-16 px-4 md:px-8 space-y-12 select-text animate-fade-in">
               <div className="relative p-6 md:p-10 bg-gradient-to-br from-[#A81C24] to-red-950 text-white rounded-3xl border border-red-500 shadow-md overflow-hidden">
                 <div className="relative z-10 space-y-4">
                   <h1 className="text-2xl md:text-3xl font-extrabold uppercase tracking-tight font-sans">Our Heritage & Direct Custody Core</h1>
@@ -974,7 +1217,7 @@ export default function App() {
                 </div>
                 <div className="lg:col-span-12 xl:col-span-5 bg-white border border-slate-200 p-3 rounded-3xl shadow-md">
                   <div className="overflow-hidden rounded-2xl border border-slate-100 aspect-video">
-                    <img src="/src/assets/images/about_us_heritage_1781381165609.jpg" alt="Corporate Office Heritage" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                    <img src={aboutUsHeritageImg} alt="Corporate Office Heritage" className="w-full h-full object-cover" />
                   </div>
                 </div>
               </div>
@@ -983,8 +1226,8 @@ export default function App() {
 
           {/* Contact page */}
           {landingActivePage === 'contact' && (
-            <div className="max-w-7xl mx-auto py-12 md:py-16 px-4 md:px-8 space-y-12 select-text">
-              <div className="text-center space-y-3">
+            <div className="max-w-7xl mx-auto py-12 md:py-16 px-4 md:px-8 space-y-12 select-text animate-fade-in">
+              <div className="text-center space-y-3 select-none">
                 <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight uppercase leading-none">Direct Support & Help Desk</h1>
               </div>
               <div className="max-w-2xl mx-auto bg-white border border-slate-200 p-6 md:p-8 rounded-3xl shadow-md">
