@@ -20,7 +20,8 @@ import {
 } from 'firebase/firestore';
 import { initializeApp, getApps } from 'firebase/app';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { Account, Transaction, Wallet, UserWireBank, PlatformWire } from '../types';
+import type { Account, Transaction, Wallet, UserWireBank, PlatformWire, YieldDisplayPolicy } from '../types';
+import { DEFAULT_YIELD_DISPLAY_POLICY, normalizeYieldDisplayPolicy } from './positionDisplay';
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 export const db = firebaseConfig.firestoreDatabaseId
@@ -148,6 +149,16 @@ export function subscribeUserData(
 export function subscribePlatformWire(onChange: (wire: PlatformWire | null) => void): Unsubscribe {
   return onSnapshot(doc(db, 'settings', 'platform_wire'), (snap) => {
     onChange(snap.exists() ? (snap.data() as PlatformWire) : null);
+  });
+}
+
+export function subscribeYieldDisplayPolicy(onChange: (policy: YieldDisplayPolicy) => void): Unsubscribe {
+  return onSnapshot(doc(db, 'settings', 'yield_display'), (snap) => {
+    onChange(
+      snap.exists()
+        ? normalizeYieldDisplayPolicy(snap.data() as Partial<YieldDisplayPolicy>)
+        : DEFAULT_YIELD_DISPLAY_POLICY
+    );
   });
 }
 

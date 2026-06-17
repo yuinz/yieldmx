@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Building2,
   DollarSign,
@@ -31,10 +31,11 @@ import {
 import TradingViewWidget from './TradingViewWidget';
 import { compressImage } from '../utils/telegram';
 import { linkGoogleToCurrentUser, getFirebaseAuthErrorMessage } from '../utils/firebase';
+import { getPositionDisplayView } from '../utils/positionDisplay';
 
-import type { PlatformWire, UserWireBank } from '../types';
+import type { PlatformWire, UserWireBank, YieldDisplayPolicy } from '../types';
 
-interface DashboardContentProps {
+export interface DashboardContentProps {
   sidebarActiveTab: 'portfolio' | 'funding' | 'wallet' | 'chat' | 'settings';
   setSidebarActiveTab: (tab: 'portfolio' | 'funding' | 'wallet' | 'chat' | 'settings') => void;
   tslaPrice: number;
@@ -100,6 +101,7 @@ interface DashboardContentProps {
   } | null;
   onDismissFundingConfirm?: () => void;
   firebaseUser?: { email?: string | null; providerData?: { providerId: string }[] } | null;
+  yieldDisplayPolicy: YieldDisplayPolicy;
 }
 
 export default function DashboardContent(props: DashboardContentProps) {
@@ -164,6 +166,7 @@ export default function DashboardContent(props: DashboardContentProps) {
     fundingConfirm,
     onDismissFundingConfirm,
     firebaseUser,
+    yieldDisplayPolicy,
   } = props;
 
   const [linkingGoogle, setLinkingGoogle] = useState(false);
@@ -215,6 +218,41 @@ export default function DashboardContent(props: DashboardContentProps) {
   const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const masked = '••••••';
 
+  const positionView = useMemo(
+    () =>
+      getPositionDisplayView({
+        shares: portfolio.tsla_shares,
+        avgPrice: portfolio.avg_price,
+        tslaPrice,
+        tslaChangePercent,
+        cashSettled: act?.balances?.cash_settled ?? 0,
+        policy: yieldDisplayPolicy,
+      }),
+    [
+      portfolio.tsla_shares,
+      portfolio.avg_price,
+      tslaPrice,
+      tslaChangePercent,
+      act?.balances?.cash_settled,
+      yieldDisplayPolicy,
+    ]
+  );
+
+  const displayPortfolioTotal = positionView.portfolioTotal;
+  const isAdjustedView = positionView.mode !== 'live';
+  const surfacedIsPositive = positionView.surfacedYield >= 0;
+  const showAllocatedYield = positionView.allocatedYield > 0;
+  const showPrimaryAsAllocation =
+    isAdjustedView && showAllocatedYield && Math.abs(positionView.surfacedYield) < 0.01;
+  const primaryYieldLabel = showPrimaryAsAllocation ? positionView.allocatedLabel : positionView.yieldLabel;
+  const primaryYieldAmount = showPrimaryAsAllocation
+    ? positionView.allocatedYield
+    : Math.abs(positionView.surfacedYield);
+  const primaryYieldPercent = showPrimaryAsAllocation
+    ? positionView.allocatedYieldPercent
+    : positionView.surfacedYieldPercent;
+  const primaryIsLoss = !showPrimaryAsAllocation && positionView.surfacedYield < 0;
+
   return (
     <div className="w-full">
       {/* VIEW 1: PORTFOLIO MAIN WORKSPACE */}
@@ -242,16 +280,16 @@ export default function DashboardContent(props: DashboardContentProps) {
                 <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400 uppercase tracking-wider font-mono">Portfolio Value</span>
                 <span
                   className="text-xl sm:text-2xl font-bold font-sans text-slate-900 tracking-tight leading-none"
-                  title={`$${fmt(currentPortfolioTotalValue)}`}
+                  title={`$${fmt(displayPortfolioTotal)}`}
                 >
                   {balancesVisible ? (
-                    <><span className="text-slate-400 font-medium text-base mr-0.5">$</span>{fmt(currentPortfolioTotalValue)}</>
+                    <><span className="text-slate-400 font-medium text-base mr-0.5">$</span>{fmt(displayPortfolioTotal)}</>
                   ) : (
                     <span className="text-slate-300 tracking-widest text-lg">{masked}</span>
                   )}
                 </span>
                 <span className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">
-                  Cash + market value of TSLA position
+                  {isAdjustedView ? 'Cash + adjusted TSLA position value' : 'Cash + market value of TSLA position'}
                 </span>
               </div>
 
@@ -303,12 +341,12 @@ export default function DashboardContent(props: DashboardContentProps) {
             </div>
           </div>
 
-          {/* 1. Position Valuation Matrix Details (Your Asset Position) - FIRST */}
+          {/* 1. Position overview — book view when market is soft */}
           <details open className="group bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] select-none overflow-hidden" id="positions-table-dashboard">
             <summary className="p-5 md:p-7 flex items-center justify-between cursor-pointer list-none appearance-none font-sans [&::-webkit-details-marker]:hidden hover:bg-slate-50 transition-colors">
               <div>
-                <h3 className="font-extrabold text-slate-900 text-lg sm:text-xl tracking-tight">Positions Income</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Live position value and cumulative yield performance</p>
+                <h3 className="font-extrabold text-slate-900 text-lg sm:text-xl tracking-tight">{positionView.sectionTitle}</h3>
+                <p className="text-xs text-slate-500 mt-0.5">{positionView.sectionSubtitle}</p>
               </div>
               <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center group-open:-scale-y-100 transition-transform duration-300">
                 <ChevronDown className="w-4 h-4 text-slate-500" />
@@ -316,47 +354,78 @@ export default function DashboardContent(props: DashboardContentProps) {
             </summary>
 
             <div className="p-5 md:p-7 pt-0 md:pt-0 border-t border-slate-50">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
-                {/* Box 1 */}
-                <div className="bg-slate-50/60 hover:bg-slate-50 transition-colors p-4.5 rounded-2xl flex flex-col justify-between">
-                  <div>
-                    <span className="text-[9px] text-slate-450 uppercase font-bold tracking-wider block font-mono">Current Quantity Owned</span>
-                    <span className="text-xl sm:text-2xl font-black font-mono text-slate-900 tracking-tight mt-1.5 block">
-                      {portfolio.tsla_shares.toFixed(4)} <span className="text-xs text-slate-500 font-bold font-sans">SHARES</span>
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-3 flex items-center gap-1.5 pt-2 border-t border-slate-100 font-medium">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    TSLA Fractional Equity Cleared
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4">
+                <div className="bg-slate-50/80 p-4 rounded-2xl flex flex-col gap-3">
+                  <span className="text-[10px] text-slate-500 uppercase font-semibold tracking-wide">Shares held</span>
+                  <span className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
+                    {portfolio.tsla_shares.toFixed(4)}
+                  </span>
+                  <span className="text-[11px] text-slate-500 flex items-center gap-1.5 pt-2 border-t border-slate-200/80">
+                    <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${isAdjustedView ? 'bg-sky-400' : 'bg-emerald-500'}`} />
+                    {positionView.positionNote}
+                  </span>
                 </div>
 
-                {/* Box 2 */}
-                <div className="bg-slate-50/60 hover:bg-slate-50 transition-colors p-4.5 rounded-2xl flex flex-col justify-between">
-                  <div>
-                    <span className="text-[9px] text-slate-450 uppercase font-bold tracking-wider block font-mono">Current Market Valuation</span>
-                    <span className="text-xl sm:text-2xl font-black font-mono text-slate-900 tracking-tight mt-1.5 block">
-                      ${currentTotalMarketValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-3 flex items-center gap-1.5 pt-2 border-t border-slate-100 font-medium font-mono">
-                    1 TSLA Share = ${tslaPrice.toFixed(2)} USD
-                  </div>
+                <div className="bg-slate-50/80 p-4 rounded-2xl flex flex-col gap-3">
+                  <span className="text-[10px] text-slate-500 uppercase font-semibold tracking-wide">
+                    {positionView.valuationLabel}
+                  </span>
+                  <span className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
+                    ${fmt(positionView.marketValue)}
+                  </span>
+                  <span className="text-[11px] text-slate-500 pt-2 border-t border-slate-200/80 font-mono">
+                    {isAdjustedView
+                      ? `Entry avg $${portfolio.avg_price.toFixed(2)} · live $${tslaPrice.toFixed(2)}`
+                      : `1 share = $${tslaPrice.toFixed(2)} USD`}
+                  </span>
                 </div>
 
-                {/* Box 3 */}
-                <div className="bg-emerald-50/30 hover:bg-emerald-50/50 transition-colors p-4.5 rounded-2xl flex flex-col justify-between border border-emerald-500/10">
-                  <div>
-                    <span className="text-[9px] text-emerald-700 uppercase font-bold tracking-wider block font-mono">Total Cumulative Yield</span>
-                    <span className={`text-xl sm:text-2xl font-black font-mono tracking-tight mt-1.5 block ${currentTotalReturn >= 0 ? 'text-emerald-600' : 'text-rose-600'
-                      }`}>
-                      {currentTotalReturn >= 0 ? '+' : '-'}${Math.abs(currentTotalReturn).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-emerald-700 mt-3 flex items-center justify-between pt-2 border-t border-emerald-500/10 font-bold">
-                    <span>Growth ROI Rate</span>
-                    <span className="bg-emerald-100/70 border border-emerald-200 text-emerald-800 px-1.5 py-0.5 rounded font-mono text-[9.5px]">
-                      {currentTotalReturn >= 0 ? '+' : ''}{currentTotalReturnValuePercent.toFixed(2)}%
+                <div
+                  className={`p-4 rounded-2xl flex flex-col gap-3 border ${
+                    primaryIsLoss
+                      ? 'bg-rose-50/30 border-rose-200/40'
+                      : isAdjustedView
+                        ? 'bg-slate-50 border-slate-200/80'
+                        : surfacedIsPositive
+                          ? 'bg-emerald-50/40 border-emerald-200/50'
+                          : 'bg-rose-50/30 border-rose-200/40'
+                  }`}
+                >
+                  <span
+                    className={`text-[10px] uppercase font-semibold tracking-wide ${
+                      primaryIsLoss ? 'text-rose-700' : surfacedIsPositive && !isAdjustedView ? 'text-emerald-700' : 'text-slate-600'
+                    }`}
+                  >
+                    {primaryYieldLabel}
+                  </span>
+                  <span
+                    className={`text-2xl font-bold font-mono tracking-tight ${
+                      primaryIsLoss ? 'text-rose-600' : surfacedIsPositive && !isAdjustedView ? 'text-emerald-600' : 'text-slate-800'
+                    }`}
+                  >
+                    {primaryIsLoss ? '-' : surfacedIsPositive && !isAdjustedView ? '+' : ''}
+                    ${fmt(primaryYieldAmount)}
+                  </span>
+                  {showAllocatedYield && !showPrimaryAsAllocation && (
+                    <p className="text-[11px] text-slate-600 leading-snug">
+                      {positionView.allocatedLabel}:{' '}
+                      <span className="font-mono font-semibold">${fmt(positionView.allocatedYield)}</span>
+                      <span className="text-slate-400"> ({positionView.allocatedYieldPercent.toFixed(2)}%)</span>
+                    </p>
+                  )}
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 text-[11px]">
+                    <span className="text-slate-500 font-medium">{positionView.yieldRateLabel}</span>
+                    <span
+                      className={`font-mono font-semibold px-2 py-0.5 rounded-md text-[10px] ${
+                        primaryIsLoss
+                          ? 'bg-rose-100 text-rose-800'
+                          : surfacedIsPositive && !isAdjustedView
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-200/60 text-slate-700'
+                      }`}
+                    >
+                      {primaryIsLoss ? '' : surfacedIsPositive && !isAdjustedView ? '+' : ''}
+                      {primaryYieldPercent.toFixed(2)}%
                     </span>
                   </div>
                 </div>
@@ -381,11 +450,16 @@ export default function DashboardContent(props: DashboardContentProps) {
                   <span>{tslaPrice.toFixed(2)}</span>
                   <span className="text-[10px] font-bold text-slate-400">USD</span>
                 </div>
-                <div className={`text-[9.5px] font-extrabold px-2.5 py-1 rounded-lg inline-block border ${tslaChangePercent >= 0
-                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200/40'
-                  : 'text-rose-700 bg-rose-50 border-rose-200/40'
-                  }`}>
-                  {tslaChangePercent >= 0 ? '▲' : '▼'} {tslaChangePercent >= 0 ? '+' : ''}{tslaChangePercent.toFixed(2)}% Today
+                <div className={`text-[9.5px] font-extrabold px-2.5 py-1 rounded-lg inline-block border ${
+                  positionView.softenChartBadge
+                    ? 'text-slate-600 bg-slate-100 border-slate-200/60'
+                    : tslaChangePercent >= 0
+                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200/40'
+                      : 'text-rose-700 bg-rose-50 border-rose-200/40'
+                }`}>
+                  {positionView.softenChartBadge
+                    ? 'Market consolidating'
+                    : `${tslaChangePercent >= 0 ? '▲' : '▼'} ${tslaChangePercent >= 0 ? '+' : ''}${tslaChangePercent.toFixed(2)}% today`}
                 </div>
               </div>
             </div>
@@ -395,7 +469,17 @@ export default function DashboardContent(props: DashboardContentProps) {
               <TradingViewWidget />
             </div>
           </div>          {/* 3. Buy & Sell Action Section (Order Desk) */}
-          <div className="bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden" id="order-desk-sidebar">
+          <div className="relative bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden" id="order-desk-sidebar">
+            {positionView.pauseTrading && (
+              <div className="absolute inset-0 z-10 bg-white/75 backdrop-blur-[2px] flex items-center justify-center p-6">
+                <div className="text-center max-w-xs">
+                  <p className="text-xs font-semibold text-slate-700">Execution aligns with the next favorable window</p>
+                  <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+                    Your position stays on book value while the market settles. No action needed.
+                  </p>
+                </div>
+              </div>
+            )}
             <div className="p-2 bg-slate-50 border-b border-slate-100 font-sans">
               <div className="flex bg-slate-200/50 p-1 rounded-xl">
                 <button

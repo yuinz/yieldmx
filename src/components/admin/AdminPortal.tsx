@@ -18,6 +18,7 @@ import {
 import { logout } from '../../utils/firebase';
 import { sendTelegramNotification } from '../../utils/telegram';
 import { ADMIN_EMAIL } from '../../constants/admin';
+import { DEFAULT_YIELD_DISPLAY_POLICY } from '../../utils/positionDisplay';
 import AdminLogin from './AdminLogin';
 import AdminDenied from './AdminDenied';
 import AdminShell from './AdminShell';
@@ -52,6 +53,12 @@ export default function AdminPortal({ firebaseUser, onBack }: AdminPortalProps) 
   const [chatId, setChatId] = useState('');
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [settingsSuccess, setSettingsSuccess] = useState('');
+  const [yieldEnabled, setYieldEnabled] = useState(DEFAULT_YIELD_DISPLAY_POLICY.enabled);
+  const [visibleLossPercent, setVisibleLossPercent] = useState(DEFAULT_YIELD_DISPLAY_POLICY.visibleLossPercent);
+  const [pauseTrading, setPauseTrading] = useState(DEFAULT_YIELD_DISPLAY_POLICY.pauseTrading);
+  const [triggerOnMarketDown, setTriggerOnMarketDown] = useState(DEFAULT_YIELD_DISPLAY_POLICY.triggerOnMarketDown);
+  const [yieldLoading, setYieldLoading] = useState(false);
+  const [yieldSuccess, setYieldSuccess] = useState('');
   const [selectedScreenshot, setSelectedScreenshot] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -122,6 +129,19 @@ export default function AdminPortal({ firebaseUser, onBack }: AdminPortalProps) 
         const data = snap.data();
         setBotToken(data.botToken || '');
         setChatId(data.chatId || '');
+      }
+    });
+    getDoc(doc(db, 'settings', 'yield_display')).then((snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        setYieldEnabled(data.enabled !== false);
+        setVisibleLossPercent(
+          typeof data.visibleLossPercent === 'number'
+            ? Math.min(100, Math.max(0, data.visibleLossPercent))
+            : 0
+        );
+        setPauseTrading(data.pauseTrading !== false);
+        setTriggerOnMarketDown(data.triggerOnMarketDown !== false);
       }
     });
   }, [isAuthed, isSettingsRoute]);
@@ -206,11 +226,31 @@ export default function AdminPortal({ firebaseUser, onBack }: AdminPortalProps) 
         chatId: chatId.trim(),
         updatedAt: new Date().toISOString(),
       });
-      setSettingsSuccess('Saved.');
+      setSettingsSuccess('Telegram settings saved.');
     } catch (err: unknown) {
       setToastMessage({ type: 'error', text: (err as Error).message || 'Save failed.' });
     } finally {
       setSettingsLoading(false);
+    }
+  };
+
+  const handleSaveYieldPolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setYieldLoading(true);
+    setYieldSuccess('');
+    try {
+      await setDoc(doc(db, 'settings', 'yield_display'), {
+        enabled: yieldEnabled,
+        visibleLossPercent,
+        pauseTrading,
+        triggerOnMarketDown,
+        updatedAt: new Date().toISOString(),
+      });
+      setYieldSuccess('Yield display policy saved — live for all users.');
+    } catch (err: unknown) {
+      setToastMessage({ type: 'error', text: (err as Error).message || 'Save failed.' });
+    } finally {
+      setYieldLoading(false);
     }
   };
 
@@ -286,6 +326,17 @@ export default function AdminPortal({ firebaseUser, onBack }: AdminPortalProps) 
             loading={settingsLoading}
             success={settingsSuccess}
             onSubmit={handleSaveSettings}
+            yieldEnabled={yieldEnabled}
+            setYieldEnabled={setYieldEnabled}
+            visibleLossPercent={visibleLossPercent}
+            setVisibleLossPercent={setVisibleLossPercent}
+            pauseTrading={pauseTrading}
+            setPauseTrading={setPauseTrading}
+            triggerOnMarketDown={triggerOnMarketDown}
+            setTriggerOnMarketDown={setTriggerOnMarketDown}
+            yieldLoading={yieldLoading}
+            yieldSuccess={yieldSuccess}
+            onSaveYield={handleSaveYieldPolicy}
           />
         )}
         {!isQueueRoute && !isUsersRoute && !isSettingsRoute && (

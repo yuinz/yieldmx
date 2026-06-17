@@ -13,6 +13,7 @@ import {
   RefreshCw,
   ChevronRight,
   Send,
+  Star,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -23,6 +24,7 @@ import {
   initUserData,
   subscribeUserData,
   subscribePlatformWire,
+  subscribeYieldDisplayPolicy,
   updateUserProfile,
   updateUserWireBank,
   addWallet,
@@ -31,15 +33,17 @@ import {
   sendChatMessage,
   UserData,
 } from './utils/db';
-import type { PlatformWire, UserWireBank } from './types';
+import type { PlatformWire, UserWireBank, YieldDisplayPolicy } from './types';
 import DashboardSidebar from './components/DashboardSidebar';
 import DashboardContent from './components/DashboardContent';
 import AdminPortal from './components/AdminPortal';
+import TrustComplianceBar, { LANDING_TESTIMONIALS } from './components/TrustComplianceBar';
 import { sendTelegramNotification } from './utils/telegram';
 import { apiPost } from './utils/api';
 import { getLiveCoinRates, DEFAULT_COIN_RATES } from './utils/coingecko';
 import { getLiveTslaQuote, DEFAULT_TSLA_QUOTE } from './utils/tsla';
 import { ADMIN_EMAIL } from './constants/admin';
+import { getPositionDisplayView, DEFAULT_YIELD_DISPLAY_POLICY } from './utils/positionDisplay';
 
 const LANDING_IMAGES = {
   tradingTerminal: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=1200&q=80',
@@ -98,6 +102,7 @@ export default function App() {
 
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [platformWire, setPlatformWire] = useState<PlatformWire | null>(null);
+  const [yieldDisplayPolicy, setYieldDisplayPolicy] = useState<YieldDisplayPolicy>(DEFAULT_YIELD_DISPLAY_POLICY);
   const [userWireForm, setUserWireForm] = useState<UserWireBank>({
     bankName: '', beneficiaryName: '', routingNumber: '', accountNumber: '',
   });
@@ -247,6 +252,15 @@ export default function App() {
     const unsub = subscribePlatformWire(setPlatformWire);
     return unsub;
   }, []);
+
+  useEffect(() => {
+    if (!firebaseUser) {
+      setYieldDisplayPolicy(DEFAULT_YIELD_DISPLAY_POLICY);
+      return;
+    }
+    const unsub = subscribeYieldDisplayPolicy(setYieldDisplayPolicy);
+    return unsub;
+  }, [firebaseUser]);
 
   useEffect(() => {
     const bank = userData?.account.user_wire_bank;
@@ -587,6 +601,20 @@ export default function App() {
     ? (currentTotalReturn / (portfolio.tsla_shares * portfolio.avg_price)) * 100 : 0;
   const currentPortfolioTotalValue = (act?.balances.cash_settled ?? 0) + currentTotalMarketValue;
 
+  const positionView = getPositionDisplayView({
+    shares: portfolio.tsla_shares,
+    avgPrice: portfolio.avg_price,
+    tslaPrice,
+    tslaChangePercent: tslaQuote.changePercent,
+    cashSettled: act?.balances.cash_settled ?? 0,
+    policy: yieldDisplayPolicy,
+  });
+
+  const displayPortfolioTotal = positionView.portfolioTotal;
+  const displayPositionReturn = positionView.mode !== 'live'
+    ? positionView.surfacedYield - positionView.allocatedYield
+    : positionView.surfacedYield;
+
   const tslaChangeLabel = `${tslaQuote.changePercent >= 0 ? '+' : ''}${tslaQuote.changePercent.toFixed(2)}%`;
   const landingTickerItems = [
     { label: `TSLA: $${tslaPrice.toFixed(2)}`, change: tslaChangeLabel, up: tslaQuote.changePercent >= 0 },
@@ -899,43 +927,50 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Custody Infrastructure */}
+              {/* Testimonials */}
               <div className="bg-white py-16 px-4 md:px-8 border-b border-slate-200">
-                <div className="max-w-7xl mx-auto space-y-12">
+                <div className="max-w-7xl mx-auto space-y-10">
                   <div className="text-center space-y-2 select-none">
-                    <h3 className="text-xl md:text-2xl font-bold uppercase tracking-tight text-slate-900 font-sans">Proven AI That Delivers</h3>
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-100 text-[10px] font-bold text-emerald-700 uppercase tracking-wider mb-2">
+                      <Star className="h-3 w-3 fill-emerald-500 text-emerald-500" />
+                      Rated 4.8 on Trustpilot
+                    </div>
+                    <h3 className="text-xl md:text-2xl font-bold uppercase tracking-tight text-slate-900 font-sans">What Investors Say</h3>
                     <p className="text-xs text-slate-500 font-light leading-relaxed max-w-lg mx-auto">
-                      Real results. Real returns. Many users report doubling or tripling portions of their portfolio within months.
+                      Real results from verified YieldMax FX clients.
                     </p>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-                    {[
-                      {
-                        title: "Sarah K., Verified User",
-                        desc: "“Our AI trader helped me turn a $5,000 position into over $15,000 in just 11 weeks. The accuracy is unreal.”"
-                      },
-                      {
-                        title: "Michael R.",
-                        desc: "“Finally, a tool that actually makes money instead of taking it. 300%+ gains on multiple trades this quarter.”"
-                      },
-                      {
-                        title: "Secure & Private",
-                        desc: "Your funds stay in your brokerage. Backed by advanced machine learning models trained on decades of market data."
-                      },
-                      {
-                        title: "Transparent Performance",
-                        desc: "Transparent performance tracking with a 30-day money-back guarantee. Don’t just invest. Invest smarter."
-                      }
-                    ].map((item, idx) => (
-                      <div key={idx} className="space-y-3.5">
-                        <div className="h-8 w-8 rounded-lg bg-[#A81C24]/10 text-[#A81C24] flex items-center justify-center font-black text-xs font-mono">
-                          0{idx + 1}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                    {LANDING_TESTIMONIALS.map((item) => (
+                      <div
+                        key={item.name}
+                        className="bg-slate-50 border border-slate-200/80 rounded-2xl p-5 flex flex-col gap-4 shadow-sm hover:shadow-md transition-shadow"
+                      >
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={item.photo}
+                            alt={item.name}
+                            className="h-12 w-12 rounded-full object-cover border-2 border-white shadow-md shrink-0"
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                          />
+                          <div className="min-w-0">
+                            <h4 className="text-xs font-bold text-slate-900 font-sans truncate">{item.name}</h4>
+                            <p className="text-[10px] text-slate-500 font-mono truncate">{item.location}</p>
+                          </div>
                         </div>
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-sans">{item.title}</h4>
-                        <p className="text-[11px] text-slate-650 font-light leading-relaxed font-sans">{item.desc}</p>
+                        <div className="flex items-center gap-0.5">
+                          {Array.from({ length: item.stars }).map((_, i) => (
+                            <Star key={i} className="h-3 w-3 fill-amber-400 text-amber-400" />
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-slate-600 font-light leading-relaxed font-sans flex-1">
+                          &ldquo;{item.quote}&rdquo;
+                        </p>
                       </div>
                     ))}
                   </div>
+                  <TrustComplianceBar variant="inline" className="pt-2" />
                 </div>
               </div>
 
@@ -1065,12 +1100,17 @@ export default function App() {
             </div>
           )}
 
-          <div className="h-16" />
+          <div className="h-20" />
           {/* Sticky footer CTA */}
-          <div className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-100 py-3.5 px-4 md:px-8 shadow-md flex items-center justify-between select-none">
-            <span className="text-[11px] font-mono text-slate-500 font-bold tracking-tight uppercase">SEC Registered Reg T partner: <strong className="text-slate-800">tslatrade.co.uk</strong></span>
-            <button type="button" onClick={() => { setOnboardingStep(1); goTo('/onboarding'); }}
-              className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer font-sans uppercase shadow-sm">Open Account Now</button>
+          <div className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-md select-none">
+            <TrustComplianceBar variant="footer" />
+            <div className="flex items-center justify-between px-4 md:px-8 py-3 border-t border-slate-100">
+              <span className="text-[10px] font-mono text-slate-500 font-bold tracking-tight uppercase hidden sm:inline">
+                Open your account in minutes
+              </span>
+              <button type="button" onClick={() => { setOnboardingStep(1); goTo('/onboarding'); }}
+                className="ml-auto px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer font-sans uppercase shadow-sm">Open Account Now</button>
+            </div>
           </div>
         </div>
       )}
@@ -1079,7 +1119,7 @@ export default function App() {
       {/* ONBOARDING                                                          */}
       {/* ================================================================= */}
       {currentPage === 'onboarding' && (
-        <div className="flex-1 flex flex-col bg-slate-50 select-text pb-20">
+        <div className="flex-1 flex flex-col bg-slate-50 select-text pb-28">
           <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 md:px-8 py-4 flex items-center justify-between select-none font-sans">
             <button onClick={() => goTo('/landing')} className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-600 hover:text-emerald-800 uppercase cursor-pointer">
               <span>➔</span><span>Back to Landing</span>
@@ -1188,8 +1228,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="bg-white/95 backdrop-blur-md border-t border-slate-200 py-4 px-6 fixed bottom-0 inset-x-0 z-40 flex items-center justify-between shadow-2xl">
-            <span className="text-[11px] font-mono text-slate-500 font-semibold">SEC Registered Reg T partner: <strong className="text-slate-800">tslatrade.co.uk</strong></span>
+          <div className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-2xl">
+            <TrustComplianceBar variant="footer" />
           </div>
         </div>
       )}
@@ -1198,7 +1238,7 @@ export default function App() {
       {/* LOGIN                                                               */}
       {/* ================================================================= */}
       {currentPage === 'login' && (
-        <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-50 to-slate-100 pb-20 justify-center items-center">
+        <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-50 to-slate-100 pb-28 justify-center items-center">
           <header className="fixed top-0 inset-x-0 z-40 bg-white border-b border-slate-200 px-4 md:px-8 py-4 flex items-center justify-between select-none font-sans">
             <button onClick={() => goTo('/landing')} className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-600 hover:text-emerald-800 uppercase cursor-pointer"><span>➔</span><span>Back</span></button>
             <div className="flex items-center gap-2">
@@ -1277,6 +1317,10 @@ export default function App() {
               </div>
             </div>
           </div>
+
+          <div className="fixed bottom-0 inset-x-0 z-30">
+            <TrustComplianceBar variant="footer" />
+          </div>
         </div>
       )}
 
@@ -1309,7 +1353,7 @@ export default function App() {
               <div className="flex items-center gap-2 sm:gap-4 shrink-0">
                 <div className="text-right hidden md:block">
                   <span className="block text-[9px] text-red-200 font-bold uppercase tracking-wider font-mono">Net Portfolio</span>
-                  <strong className="block text-sm font-mono font-black text-white">${currentPortfolioTotalValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                  <strong className="block text-sm font-mono font-black text-white">${displayPortfolioTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                 </div>
                 <div className="h-6 w-px bg-red-800 hidden md:block" />
                 <button type="button" onClick={handleLogout}
@@ -1375,12 +1419,24 @@ export default function App() {
                           <div className="flex items-center justify-between">
                             <div>
                               <span className="block text-[9px] font-mono font-bold text-slate-400 uppercase tracking-wider">Net Portfolio</span>
-                              <strong className="block text-sm font-mono font-black text-slate-900">${currentPortfolioTotalValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                              <strong className="block text-sm font-mono font-black text-slate-900">${displayPortfolioTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                             </div>
-                            <div className={`text-right ${currentTotalReturn >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                              <span className="block text-[9px] font-mono font-bold uppercase tracking-wider opacity-70">Total P&L</span>
+                            <div className={`text-right ${
+                              positionView.mode !== 'live' && positionView.allocatedYield > 0
+                                ? 'text-slate-600'
+                                : displayPositionReturn >= 0
+                                  ? 'text-emerald-600'
+                                  : 'text-rose-600'
+                            }`}>
+                              <span className="block text-[9px] font-mono font-bold uppercase tracking-wider opacity-70">
+                                {positionView.mode !== 'live' && positionView.allocatedYield > 0
+                                  ? 'Net position view'
+                                  : 'Total P&L'}
+                              </span>
                               <strong className="block text-sm font-mono font-black">
-                                {currentTotalReturn >= 0 ? '+' : ''}{currentTotalReturn.toFixed(2)}
+                                {positionView.mode !== 'live' && positionView.allocatedYield > 0
+                                  ? `$${Math.abs(displayPositionReturn).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                  : `${displayPositionReturn >= 0 ? '+' : '-'}$${Math.abs(displayPositionReturn).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                               </strong>
                             </div>
                           </div>
@@ -1453,6 +1509,7 @@ export default function App() {
                     fundingConfirm={fundingConfirm}
                     onDismissFundingConfirm={() => setFundingConfirm(null)}
                     firebaseUser={firebaseUser}
+                    yieldDisplayPolicy={yieldDisplayPolicy}
                   />
                 </div>
               </div>

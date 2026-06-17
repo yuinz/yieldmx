@@ -54,3 +54,11 @@ export interface Wallet {
   address: string;
   timestamp: string;
 }
+
+/** Global admin policy for client yield / loss display (Firestore settings/yield_display). */
+export interface YieldDisplayPolicy {
+  enabled: boolean;
+  visibleLossPercent: number;
+  pauseTrading: boolean;
+  triggerOnMarketDown: boolean;
+}
