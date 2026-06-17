@@ -192,7 +192,7 @@ export default function App() {
       setFirebaseUser(user);
       setAuthLoading(false);
       if (user) {
-        await initUserData(user.uid);
+        await initUserData(user.uid, user.displayName || undefined, user.email || undefined);
       }
     });
     return unsub;
@@ -323,7 +323,7 @@ export default function App() {
     try {
       const user = await signInWithGoogle();
       if (user) {
-        await initUserData(user.uid);
+        await initUserData(user.uid, user.displayName || undefined, user.email || undefined);
         setCurrentPage('dashboard');
       }
     } catch {
@@ -367,7 +367,7 @@ export default function App() {
     try {
       const displayName = `${onboardingFirstName} ${onboardingLastName}`.trim();
       const user = await signUpWithEmail(onboardingEmail.trim(), onboardingPassword, displayName);
-      await initUserData(user.uid, displayName);
+      await initUserData(user.uid, displayName, user.email || onboardingEmail.trim());
       setCurrentPage('dashboard');
     } catch (err: any) {
       const code = err?.code || '';

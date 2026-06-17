@@ -16,6 +16,8 @@ import {
   orderBy,
   serverTimestamp,
   Unsubscribe,
+  collectionGroup,
+  getDocs,
 } from 'firebase/firestore';
 import { initializeApp, getApps } from 'firebase/app';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -64,15 +66,27 @@ export interface UserData {
   wallets: Wallet[];
 }
 
-// ─── Initialise a new user document if it doesn't exist ──────────────────────
-
-export async function initUserData(uid: string, displayName?: string): Promise<void> {
+export async function initUserData(uid: string, displayName?: string, email?: string): Promise<void> {
   const accountRef = doc(db, 'users', uid, 'data', 'account');
   const snap = await getDoc(accountRef);
-  if (snap.exists()) return; // Already initialised
+  if (snap.exists()) {
+    const existing = snap.data();
+    const updates: any = {};
+    if (email && !existing.email) updates.email = email;
+    if (displayName && !existing.display_name) updates.display_name = displayName;
+    if (Object.keys(updates).length > 0) {
+      await updateDoc(accountRef, updates);
+    }
+    return;
+  }
 
   await Promise.all([
-    setDoc(accountRef, { id: uid, display_name: displayName ?? '', ...DEFAULT_ACCOUNT }),
+    setDoc(accountRef, { 
+      id: uid, 
+      display_name: displayName ?? '', 
+      email: email ?? '', 
+      ...DEFAULT_ACCOUNT 
+    }),
     setDoc(doc(db, 'users', uid, 'data', 'portfolio'), DEFAULT_PORTFOLIO),
   ]);
 }
@@ -309,3 +323,64 @@ export async function sendChatMessage(uid: string, text: string, sender: 'user' 
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   });
 }
+
+export interface AdminUserListItem {
+  uid: string;
+  account: Account;
+  portfolio: Portfolio;
+}
+
+export async function getAllUsers(): Promise<AdminUserListItem[]> {
+  const querySnapshot = await getDocs(collectionGroup(db, 'data'));
+  const userMap: Record<string, { account?: Account; portfolio?: Portfolio }> = {};
+  
+  querySnapshot.forEach((docSnap) => {
+    const parentDoc = docSnap.ref.parent.parent;
+    if (!parentDoc) return;
+    const uid = parentDoc.id;
+    if (!userMap[uid]) {
+      userMap[uid] = {};
+    }
+    if (docSnap.id === 'account') {
+      userMap[uid].account = { id: uid, ...(docSnap.data() as Omit<Account, 'id'>) } as Account;
+    } else if (docSnap.id === 'portfolio') {
+      userMap[uid].portfolio = docSnap.data() as Portfolio;
+    }
+  });
+
+  const list: AdminUserListItem[] = [];
+  for (const uid of Object.keys(userMap)) {
+    const item = userMap[uid];
+    if (item.account) {
+      list.push({
+        uid,
+        account: item.account,
+        portfolio: item.portfolio || { tsla_shares: 0, avg_price: 0 },
+      });
+    }
+  }
+  return list;
+}
+
+export async function updateUserBalancesAndPortfolio(
+  uid: string,
+  cash_settled: number,
+  buying_power: number,
+  tsla_shares: number,
+  avg_price: number
+): Promise<void> {
+  const accountRef = doc(db, 'users', uid, 'data', 'account');
+  const portfolioRef = doc(db, 'users', uid, 'data', 'portfolio');
+  
+  await Promise.all([
+    updateDoc(accountRef, {
+      'balances.cash_settled': cash_settled,
+      'balances.buying_power': buying_power,
+    }),
+    setDoc(portfolioRef, {
+      tsla_shares,
+      avg_price,
+    }),
+  ]);
+}
+
