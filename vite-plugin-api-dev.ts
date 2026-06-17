@@ -1,5 +1,5 @@
 /**
- * Serves /api/* Vercel handlers during `vite` dev (otherwise only static + tsla proxy run).
+ * Serves /api/* Vercel handlers during `vite` dev via the single catch-all router.
  */
 import type { Plugin, ViteDevServer } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -9,15 +9,6 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
-
-const API_ROUTES: Record<string, string> = {
-  '/api/create-invoice': 'api/create-invoice.ts',
-  '/api/submit-funding': 'api/submit-funding.ts',
-  '/api/execute-trade': 'api/execute-trade.ts',
-  '/api/notify-telegram': 'api/notify-telegram.ts',
-  '/api/contact-ticket': 'api/contact-ticket.ts',
-  '/api/webhook': 'api/webhook.ts',
-};
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -64,11 +55,20 @@ async function handleApiRequest(
   pathname: string,
   server: ViteDevServer
 ): Promise<boolean> {
-  const rel = API_ROUTES[pathname];
-  if (!rel) return false;
+  if (!pathname.startsWith('/api/') || pathname === '/api/tsla-quote') {
+    return false;
+  }
+
+  const route = pathname.slice('/api/'.length).replace(/^\/+|\/+$/g, '');
+  if (!route) {
+    res.statusCode = 404;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ error: 'Unknown API route' }));
+    return true;
+  }
 
   try {
-    const abs = path.resolve(process.cwd(), rel);
+    const abs = path.resolve(process.cwd(), 'api/[...path].ts');
     const mod = await server.ssrLoadModule(abs);
     const handler = mod.default as (req: VercelRequest, res: VercelResponse) => Promise<void>;
 
@@ -87,8 +87,11 @@ async function handleApiRequest(
       method: req.method,
       headers: req.headers,
       body,
-      query: Object.fromEntries(url.searchParams.entries()),
-    } as VercelRequest;
+      query: {
+        path: route,
+        ...Object.fromEntries(url.searchParams.entries()),
+      },
+    } as unknown as VercelRequest;
 
     await handler(vercelReq, createVercelResponse(res));
     return true;
@@ -109,14 +112,9 @@ export function vercelApiDev(): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const pathname = (req.url || '').split('?')[0];
-        if (!pathname.startsWith('/api/') || pathname === '/api/tsla-quote') {
-          return next();
-        }
         const handled = await handleApiRequest(req, res, pathname, server);
         if (!handled) {
-          res.statusCode = 404;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ error: `Unknown API route: ${pathname}` }));
+          next();
         }
       });
     },
