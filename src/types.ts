@@ -1,24 +1,35 @@
-export type ComplianceStatus = 'APPROVED' | 'PENDING_REVIEW' | 'FLAGGED';
-
 export interface AccountBalances {
-  cash_settled: number;    // Fully settled cash, available to withdraw
-  buying_power: number;    // Settled cash + instant credit on pending deposits
-  pending_deposits: number; // In-flight deposit total
+  cash_settled: number;
+  buying_power: number;
+  pending_deposits: number;
 }
 
-export interface BankAccount {
-  id: string;
-  name: string;
-  mask: string;
-  type: string;
+export interface UserWireBank {
+  bankName: string;
+  beneficiaryName: string;
+  routingNumber: string;
+  accountNumber: string;
+}
+
+export interface PlatformWire {
+  bankName: string;
+  beneficiaryName: string;
+  routingNumber: string;
+  accountNumber: string;
+  swiftBic?: string;
 }
 
 export interface Account {
   id: string;
   clearing_account_id: string;
-  compliance_status: ComplianceStatus;
+  display_name?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  date_of_birth?: string;
+  tax_id?: string;
   balances: AccountBalances;
-  connected_bank: BankAccount;
+  user_wire_bank?: UserWireBank;
 }
 
 export interface Transaction {
@@ -29,7 +40,6 @@ export interface Transaction {
   status: 'PENDING' | 'SETTLED' | 'FAILED';
   timestamp: string;
   bankToken: string;
-  screenshotBase64?: string;
   withdrawalAddress?: string;
   wireBankName?: string;
   wireRouting?: string;

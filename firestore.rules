@@ -3,30 +3,83 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper: check if the request is from the admin
     function isAdmin() {
       return request.auth != null && request.auth.token.email == 'dwightsyeve49@gmail.com';
     }
 
-    // Admin has full read/write access to everything
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Admin full access
     match /{document=**} {
       allow read, write: if isAdmin();
     }
 
-    // Regular users can read/write their own user document tree
-    match /users/{userId}/{path=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // Platform wire deposit instructions (read-only for users)
+    match /settings/platform_wire {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
     }
 
-    // Any authenticated user can create admin_requests (deposit/withdrawal submissions)
-    match /admin_requests/{requestId} {
-      allow create: if request.auth != null;
-      allow read, update, delete: if isAdmin();
+    match /settings/telegram {
+      allow read, write: if isAdmin();
     }
 
-    // Settings collection — admin only
     match /settings/{settingId} {
       allow read, write: if isAdmin();
+    }
+
+    // User account — profile + user wire bank only; balances server-managed
+    match /users/{userId}/data/account {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId)
+        && request.resource.data.balances == resource.data.balances
+        && request.resource.data.clearing_account_id == resource.data.clearing_account_id
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['display_name', 'email', 'phone', 'address', 'user_wire_bank', 'date_of_birth', 'tax_id']);
+    }
+
+    // Portfolio — server/API only
+    match /users/{userId}/data/portfolio {
+      allow read: if isOwner(userId);
+      allow write: if false;
+    }
+
+    // Transactions — create PENDING only; no client updates
+    match /users/{userId}/transactions/{txId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.account_id == userId
+        && !('screenshotBase64' in request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Crypto wallets
+    match /users/{userId}/wallets/{walletId} {
+      allow read, create, delete: if isOwner(userId);
+      allow update: if false;
+    }
+
+    // Support chat — users send as 'user' only
+    match /users/{userId}/chat/{msgId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.sender == 'user'
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000;
+      allow update, delete: if false;
+    }
+
+    // Admin approval queue
+    match /admin_requests/{requestId} {
+      allow create: if request.auth != null
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'PENDING';
+      allow read, update, delete: if isAdmin();
     }
   }
 }

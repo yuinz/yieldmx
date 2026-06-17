@@ -16,45 +16,57 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { auth, signInWithGoogle, signUpWithEmail, signInWithEmail } from './utils/firebase';
+import { auth, signInWithGoogle, signUpWithEmail, signInWithEmail, getFirebaseAuthErrorMessage } from './utils/firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { YieldMaxLogo } from './components/YieldMaxLogo';
 import {
   initUserData,
   subscribeUserData,
-  updateBalances,
-  updatePortfolio,
-  addTransaction,
-  settleTransaction,
+  subscribePlatformWire,
+  updateUserProfile,
+  updateUserWireBank,
   addWallet,
   deleteWallet,
-  addAdminRequest,
   subscribeChatMessages,
   sendChatMessage,
   UserData,
-  Portfolio,
 } from './utils/db';
-import type { Account, Transaction, Wallet } from './types';
+import type { PlatformWire, UserWireBank } from './types';
 import DashboardSidebar from './components/DashboardSidebar';
 import DashboardContent from './components/DashboardContent';
 import AdminPortal from './components/AdminPortal';
 import { sendTelegramNotification } from './utils/telegram';
+import { apiPost } from './utils/api';
 import { getLiveCoinRates, DEFAULT_COIN_RATES } from './utils/coingecko';
 import { getLiveTslaQuote, DEFAULT_TSLA_QUOTE } from './utils/tsla';
+import { ADMIN_EMAIL } from './constants/admin';
 
-// Image asset imports to prevent broken paths
-import aboutUsHeritageImg from './assets/images/about_us_heritage_1781381165609.jpg';
-import teslaHoldingImg from './assets/images/tesla_holding_1781371029055.jpg';
-import tslaCybertruckHeroImg from './assets/images/tsla_cybertruck_hero_1781368929683.jpg';
-import vanguardHeroBannerImg from './assets/images/vanguard_hero_banner_1781368143236.jpg';
-import tslaTradingTerminalImg from './assets/images/tsla_trading_terminal.png';
+const LANDING_IMAGES = {
+  tradingTerminal: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=1200&q=80',
+  cybertruck: 'https://images.unsplash.com/photo-1560958089-b8a1929cea89?w=1200&q=80',
+  vanguard: 'https://images.unsplash.com/photo-1642790106117-e829e14a795f?w=1200&q=80',
+  teslaHolding: 'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?w=1200&q=80',
+  aboutHeritage: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1200&q=80',
+} as const;
 
-// Default bank options for Plaid simulation
-const DEFAULT_BANKS = [
-  { id: 'bank-1', name: 'Chase Bank', mask: '•••• 4291', type: 'Checking' },
-  { id: 'bank-2', name: 'Bank of America', mask: '•••• 8820', type: 'Savings' },
-  { id: 'bank-3', name: 'Fidelity Cash Hub', mask: '•••• 1954', type: 'Brokerage Link' },
-];
+const DEFAULT_PLATFORM_WIRE: PlatformWire = {
+  bankName: 'YieldMax Escrow Bank NY, LLC',
+  beneficiaryName: 'YieldMax FX Operations',
+  routingNumber: '021000021',
+  accountNumber: '••••••••••',
+  swiftBic: 'CHASUS33XXX',
+};
+
+function formatTaxIdInput(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 9);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 5) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+  return `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}`;
+}
+
+function taxIdDigits(value: string): string {
+  return value.replace(/\D/g, '');
+}
 
 export default function App() {
   const navigate = useNavigate();
@@ -68,10 +80,28 @@ export default function App() {
   const [userData, setUserData] = useState<UserData | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  // ── Page routing ──────────────────────────────────────────────────────────
-  const [currentPage, _setCurrentPage] = useState<'landing' | 'onboarding' | 'dashboard' | 'login' | 'admin'>('landing');
-  const [sidebarActiveTab, _setSidebarActiveTab] = useState<'portfolio' | 'funding' | 'wallet' | 'chat' | 'settings'>('portfolio');
+  const pathname = location.pathname;
+
+  const currentPage =
+    pathname.startsWith('/admin') ? 'admin' as const
+    : pathname.startsWith('/dashboard') ? 'dashboard' as const
+    : pathname === '/login' ? 'login' as const
+    : pathname === '/onboarding' ? 'onboarding' as const
+    : 'landing' as const;
+
+  const sidebarActiveTab =
+    pathname === '/dashboard/funding' ? 'funding' as const
+    : pathname === '/dashboard/wallet' || pathname === '/dashboard/wire' ? 'wallet' as const
+    : pathname === '/dashboard/support' ? 'chat' as const
+    : pathname === '/dashboard/settings' ? 'settings' as const
+    : 'portfolio' as const;
+
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [platformWire, setPlatformWire] = useState<PlatformWire | null>(null);
+  const [userWireForm, setUserWireForm] = useState<UserWireBank>({
+    bankName: '', beneficiaryName: '', routingNumber: '', accountNumber: '',
+  });
+  const [isEditingUserWire, setIsEditingUserWire] = useState(false);
 
   // ── UI feedback ───────────────────────────────────────────────────────────
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -100,39 +130,6 @@ export default function App() {
     refCode: string;
   } | null>(null);
 
-  // ── NOWPayments invoice ───────────────────────────────────────────────────
-  const [npInvoiceModalOpen, setNpInvoiceModalOpen] = useState(false);
-  const [npInvoiceAmountUsd, setNpInvoiceAmountUsd] = useState(0);
-  const [npInvoiceAmountCrypto, setNpInvoiceAmountCrypto] = useState(0);
-  const [npInvoiceCoin, setNpInvoiceCoin] = useState('BTC');
-  const [npInvoiceAddress, setNpInvoiceAddress] = useState('');
-  const [npInvoiceStatus, setNpInvoiceStatus] = useState<'AWAITING' | 'CONFIRMING' | 'SUCCESS'>('AWAITING');
-
-  // ── Settings ──────────────────────────────────────────────────────────────
-  const [cryptoSettings, setCryptoSettings] = useState<Record<string, string>>({
-    BTC: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
-    ETH: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
-    USDT: 'TR7NHqjkYnW3thTZbXcY2ywsT4Wa343Jt9',
-    USDC: '0x89205A3A3b2A6ADF56747dD74D762B344D121B3A',
-    LTC: 'LNTBfks7H4R3vVptxL3D2j8cAt8p5t84P3',
-    DOGE: 'D7A1G7XpFTzL8Z7X5gTfH6SLmv7DivfNa9',
-  });
-  const [tempCryptoSettings, setTempCryptoSettings] = useState(cryptoSettings);
-  const [wireSettings, setWireSettings] = useState<Record<string, string>>({
-    bankName: 'Chase Bank N.A.',
-    routingNumber: '021000021',
-    accountNumber: '1234567890',
-    swiftBic: 'CHASUS33XXX',
-    beneficiaryName: 'John Doe',
-    bankAddress: '270 Park Ave, New York, NY 10017',
-  });
-  const [tempWireSettings, setTempWireSettings] = useState(wireSettings);
-
-  // ── Plaid modal ───────────────────────────────────────────────────────────
-  const [showPlaidModal, setShowPlaidModal] = useState(false);
-  const [plaidStep, setPlaidStep] = useState<'select' | 'connecting' | 'success'>('select');
-  const [plaidSelectedBank, setPlaidSelectedBank] = useState('Chase Bank');
-
   // ── Landing page ──────────────────────────────────────────────────────────
   const [landingActivePage, setLandingActivePage] = useState<'home' | 'about' | 'contact'>('home');
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -146,6 +143,7 @@ export default function App() {
   const [contactCategory, setContactCategory] = useState('general');
   const [contactLoading, setContactLoading] = useState(false);
   const [contactSubmitted, setContactSubmitted] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
   const [contactTicketId, setContactTicketId] = useState('');
 
   // ── Support chat ──────────────────────────────────────────────────────────
@@ -172,10 +170,10 @@ export default function App() {
   const [onboardingLastName, setOnboardingLastName] = useState('');
   const [onboardingEmail, setOnboardingEmail] = useState('');
   const [onboardingPassword, setOnboardingPassword] = useState('');
-  const [onboardingShowPassword, setOnboardingShowPassword] = useState(false);
   const [onboardingDob, setOnboardingDob] = useState('');
+  const [onboardingTaxId, setOnboardingTaxId] = useState('');
   const [onboardingAddress, setOnboardingAddress] = useState('');
-  const [onboardingSsn, setOnboardingSsn] = useState('');
+  const [onboardingShowPassword, setOnboardingShowPassword] = useState(false);
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
   const [onboardingLoading, setOnboardingLoading] = useState(false);
 
@@ -245,75 +243,49 @@ export default function App() {
     };
   }, []);
 
-  // ─── Route sync ───────────────────────────────────────────────────────────
-  const setCurrentPage = (val: 'landing' | 'onboarding' | 'dashboard' | 'login' | 'admin') => {
-    _setCurrentPage(val);
-    if (val === 'landing') navigate('/landing');
-    else if (val === 'onboarding') navigate('/onboarding');
-    else if (val === 'login') navigate('/login');
-    else if (val === 'admin') navigate('/admin');
-    else if (val === 'dashboard') {
-      let sub = '';
-      if (sidebarActiveTab === 'funding') sub = '/funding';
-      else if (sidebarActiveTab === 'wallet') sub = '/wire';
-      else if (sidebarActiveTab === 'chat') sub = '/support';
-      else if (sidebarActiveTab === 'settings') sub = '/settings';
-      navigate(`/dashboard${sub}`);
-    }
-  };
-
-  const setSidebarActiveTab = (val: typeof sidebarActiveTab) => {
-    _setSidebarActiveTab(val);
-    if (currentPage === 'dashboard') {
-      let sub = '';
-      if (val === 'funding') sub = '/funding';
-      else if (val === 'wallet') sub = '/wire';
-      else if (val === 'chat') sub = '/support';
-      else if (val === 'settings') sub = '/settings';
-      navigate(`/dashboard${sub}`);
-    }
-  };
+  useEffect(() => {
+    const unsub = subscribePlatformWire(setPlatformWire);
+    return unsub;
+  }, []);
 
   useEffect(() => {
-    const isLoggedIn = !!firebaseUser;
-    const path = location.pathname;
-    if (path === '/google-auth') return;
-    if (path === '/admin') { _setCurrentPage('admin'); return; }
+    const bank = userData?.account.user_wire_bank;
+    if (bank && !isEditingUserWire) {
+      setUserWireForm(bank);
+    }
+  }, [userData?.account.user_wire_bank, isEditingUserWire]);
 
-    if (path.startsWith('/dashboard') && !isLoggedIn) {
+  // ─── Auth route guards + legacy /wire redirect ─────────────────────────────
+  useEffect(() => {
+    if (pathname === '/google-auth') return;
+    if (pathname === '/dashboard/wire') {
+      navigate('/dashboard/wallet', { replace: true });
+      return;
+    }
+    if (pathname.startsWith('/dashboard') && !firebaseUser && !authLoading) {
       navigate('/login', { replace: true });
       return;
     }
-    if (['/login', '/onboarding', '/landing', '/'].includes(path) && isLoggedIn) {
-      navigate('/dashboard', { replace: true });
-      return;
+    if (firebaseUser && ['/login', '/onboarding', '/landing', '/'].includes(pathname)) {
+      navigate(pathname === '/login' && firebaseUser.email === ADMIN_EMAIL ? '/admin/queue' : '/dashboard', { replace: true });
     }
+  }, [pathname, firebaseUser, authLoading, navigate]);
 
-    if (path === '/' || path === '/landing') _setCurrentPage('landing');
-    else if (path === '/login') _setCurrentPage('login');
-    else if (path === '/onboarding') _setCurrentPage('onboarding');
-    else if (path.startsWith('/dashboard')) {
-      _setCurrentPage('dashboard');
-      const sub = path.split('/')[2];
-      if (sub === 'funding') {
-        _setSidebarActiveTab('funding');
-      } else if (sub === 'wire') {
-        _setSidebarActiveTab('wallet');
-      } else if (sub === 'support') {
-        _setSidebarActiveTab('chat');
-      } else if (sub === 'settings') {
-        _setSidebarActiveTab('settings');
-      } else {
-        _setSidebarActiveTab('portfolio');
-      }
-    }
-  }, [location.pathname, firebaseUser]);
+  const goTo = (path: string) => navigate(path);
+  const goDashboardTab = (tab: typeof sidebarActiveTab) => {
+    const sub =
+      tab === 'funding' ? '/funding'
+      : tab === 'wallet' ? '/wallet'
+      : tab === 'chat' ? '/support'
+      : tab === 'settings' ? '/settings'
+      : '';
+    navigate(`/dashboard${sub}`);
+  };
 
   // ─── Auth handlers ────────────────────────────────────────────────────────
   const handleLogout = async () => {
     await signOut(auth);
     setUserData(null);
-    _setCurrentPage('landing');
     navigate('/landing');
   };
 
@@ -324,10 +296,10 @@ export default function App() {
       const user = await signInWithGoogle();
       if (user) {
         await initUserData(user.uid, user.displayName || undefined, user.email || undefined);
-        setCurrentPage('dashboard');
+        navigate('/dashboard');
       }
-    } catch {
-      setLoginErrorMessage('Google sign-in failed. Please try again.');
+    } catch (err: unknown) {
+      setLoginErrorMessage(getFirebaseAuthErrorMessage(err, 'Google sign-in failed. Please try again.'));
     } finally {
       setLoginIsLoading(false);
     }
@@ -362,13 +334,31 @@ export default function App() {
       setOnboardingError('Password must be at least 6 characters.');
       return;
     }
+    if (!onboardingDob) {
+      setOnboardingError('Date of birth is required.');
+      return;
+    }
+    const taxDigits = taxIdDigits(onboardingTaxId);
+    if (taxDigits.length !== 9) {
+      setOnboardingError('Enter a valid 9-digit SSN or Tax ID.');
+      return;
+    }
+    if (!onboardingAddress.trim()) {
+      setOnboardingError('Residential address is required.');
+      return;
+    }
+
     setOnboardingLoading(true);
     setOnboardingError(null);
     try {
       const displayName = `${onboardingFirstName} ${onboardingLastName}`.trim();
       const user = await signUpWithEmail(onboardingEmail.trim(), onboardingPassword, displayName);
-      await initUserData(user.uid, displayName, user.email || onboardingEmail.trim());
-      setCurrentPage('dashboard');
+      await initUserData(user.uid, displayName, user.email || onboardingEmail.trim(), {
+        date_of_birth: onboardingDob,
+        tax_id: taxDigits,
+        address: onboardingAddress.trim(),
+      });
+      navigate('/dashboard');
     } catch (err: any) {
       const code = err?.code || '';
       if (code === 'auth/email-already-in-use') {
@@ -396,74 +386,36 @@ export default function App() {
     if (!userData || !firebaseUser) return;
     setReviewOrderModal(false);
     setErrorMessage(null);
-
-    const amountToSpend = investMode === 'AMOUNT' ? currentValNum : currentValNum * tslaPrice;
-    if (amountToSpend <= 0) { setErrorMessage('Please enter a valid amount.'); return; }
-    if (amountToSpend > userData.account.balances.buying_power) {
-      setErrorMessage(`Insufficient buying power. Available: $${userData.account.balances.buying_power.toFixed(2)}`);
-      return;
+    try {
+      const data = await apiPost<{ message: string }>('/api/execute-trade', {
+        action: 'BUY',
+        investMode,
+        inputValue: currentValNum,
+        tslaPrice,
+      });
+      setSuccessMessage(data.message);
+      setInputValue('');
+    } catch (e: any) {
+      setErrorMessage(e.message || 'Buy order failed.');
     }
-
-    const sharesBought = amountToSpend / tslaPrice;
-    const { tsla_shares, avg_price } = userData.portfolio;
-    const newShares = tsla_shares + sharesBought;
-    const newAvg = (tsla_shares * avg_price + amountToSpend) / newShares;
-    const newBalances = {
-      ...userData.account.balances,
-      cash_settled: userData.account.balances.cash_settled - amountToSpend,
-      buying_power: userData.account.balances.buying_power - amountToSpend,
-    };
-
-    await Promise.all([
-      updatePortfolio(firebaseUser.uid, { tsla_shares: newShares, avg_price: newAvg }),
-      updateBalances(firebaseUser.uid, newBalances),
-      addTransaction(firebaseUser.uid, {
-        account_id: firebaseUser.uid,
-        type: 'WITHDRAWAL', // Buying stock withdraws cash from balance
-        amount: amountToSpend,
-        status: 'SETTLED',
-        timestamp: new Date().toISOString(),
-        bankToken: 'tsla-buy',
-      }),
-    ]);
-    setSuccessMessage(`Buy confirmed: ${sharesBought.toFixed(4)} TSLA shares purchased.`);
-    setInputValue('');
   };
 
   const executeSellOrder = async () => {
     if (!userData || !firebaseUser) return;
     setReviewOrderModal(false);
     setErrorMessage(null);
-
-    const sharesToSell = investMode === 'SHARES' ? currentValNum : currentValNum / tslaPrice;
-    if (sharesToSell <= 0) { setErrorMessage('Please enter a valid amount.'); return; }
-    if (sharesToSell > userData.portfolio.tsla_shares) {
-      setErrorMessage(`Insufficient shares. You hold ${userData.portfolio.tsla_shares.toFixed(4)} TSLA.`);
-      return;
+    try {
+      const data = await apiPost<{ message: string }>('/api/execute-trade', {
+        action: 'SELL',
+        investMode,
+        inputValue: currentValNum,
+        tslaPrice,
+      });
+      setSuccessMessage(data.message);
+      setInputValue('');
+    } catch (e: any) {
+      setErrorMessage(e.message || 'Sell order failed.');
     }
-
-    const proceeds = sharesToSell * tslaPrice;
-    const newShares = userData.portfolio.tsla_shares - sharesToSell;
-    const newBalances = {
-      ...userData.account.balances,
-      cash_settled: userData.account.balances.cash_settled + proceeds,
-      buying_power: userData.account.balances.buying_power + proceeds,
-    };
-
-    await Promise.all([
-      updatePortfolio(firebaseUser.uid, { ...userData.portfolio, tsla_shares: newShares }),
-      updateBalances(firebaseUser.uid, newBalances),
-      addTransaction(firebaseUser.uid, {
-        account_id: firebaseUser.uid,
-        type: 'DEPOSIT', // Selling stock deposits cash to balance
-        amount: proceeds,
-        status: 'SETTLED',
-        timestamp: new Date().toISOString(),
-        bankToken: 'tsla-sell',
-      }),
-    ]);
-    setSuccessMessage(`Sell confirmed: ${sharesToSell.toFixed(4)} TSLA sold for $${proceeds.toFixed(2)}.`);
-    setInputValue('');
   };
 
   // ─── Funding handlers ─────────────────────────────────────────────────────
@@ -471,51 +423,21 @@ export default function App() {
     if (!userData || !firebaseUser) return;
     const amount = parseFloat(customAmt ?? sidebarFundingAmt);
     if (isNaN(amount) || amount <= 0) { setErrorMessage('Please enter a valid amount.'); return; }
-    if (amount > userData.account.balances.cash_settled) {
-      setErrorMessage(`Insufficient settled cash: $${userData.account.balances.cash_settled.toFixed(2)} available.`);
-      return;
-    }
     const wallet = userData.wallets.find(w => w.coin.toUpperCase() === selectedCoin.toUpperCase());
     if (!wallet) {
-      setErrorMessage(`No ${selectedCoin} wallet linked. Add one in Wallet Manager.`);
+      setErrorMessage(`No ${selectedCoin} wallet linked. Add one in Wallet.`);
       return;
     }
 
     setIsProcessing(true);
     try {
-      // ⚠️ Balance is NOT deducted here. It is deducted only when admin approves.
-      const txId = await addTransaction(firebaseUser.uid, {
-        account_id: firebaseUser.uid,
-        type: 'WITHDRAWAL',
+      const data = await apiPost<{ refCode: string }>('/api/submit-funding', {
+        type: 'CRYPTO_WITHDRAWAL',
         amount,
-        status: 'PENDING',
-        timestamp: new Date().toISOString(),
-        bankToken: `crypto-${selectedCoin.toLowerCase()}`,
-        withdrawalAddress: wallet.address,
+        selectedCoin,
+        walletAddress: wallet.address,
       });
-
-      await addAdminRequest({
-        userId: firebaseUser.uid,
-        userEmail: firebaseUser.email || 'anonymous',
-        transactionId: txId,
-        type: 'WITHDRAWAL',
-        method: 'CRYPTO',
-        amount,
-        status: 'PENDING',
-        timestamp: new Date().toISOString(),
-        withdrawalAddress: wallet.address,
-      });
-
-      const msg = `📤 <b>New Crypto Withdrawal Request</b>\n\n` +
-        `• <b>User:</b> ${firebaseUser.email}\n` +
-        `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
-        `• <b>Coin:</b> ${selectedCoin}\n` +
-        `• <b>Address:</b> <code>${wallet.address}</code>\n` +
-        `• <b>Status:</b> PENDING — awaiting admin approval\n` +
-        `• <b>Date:</b> ${new Date().toLocaleString()}`;
-      await sendTelegramNotification(msg);
-
-      setFundingConfirm({ type: 'WITHDRAWAL', method: `Crypto (${selectedCoin})`, amount, refCode: txId.slice(0, 8).toUpperCase() });
+      setFundingConfirm({ type: 'WITHDRAWAL', method: `Crypto (${selectedCoin})`, amount, refCode: data.refCode });
       setSidebarFundingAmt('500.00');
     } catch (e: any) {
       setErrorMessage(e.message || 'Error processing crypto withdrawal.');
@@ -528,58 +450,14 @@ export default function App() {
     if (!userData || !firebaseUser) return;
     const amount = parseFloat(customAmt ?? sidebarFundingAmt);
     if (isNaN(amount) || amount <= 0) { setErrorMessage('Please enter a valid amount.'); return; }
-    if (amount > userData.account.balances.cash_settled) {
-      setErrorMessage(`Insufficient settled cash: $${userData.account.balances.cash_settled.toFixed(2)} available.`);
-      return;
-    }
-    if (!wireSettings.bankName || !wireSettings.accountNumber) {
-      setErrorMessage('Configure wire beneficiary details in Settings first.');
-      return;
-    }
 
     setIsProcessing(true);
     try {
-      // ⚠️ Balance is NOT deducted here. It is deducted only when admin approves.
-      const txId = await addTransaction(firebaseUser.uid, {
-        account_id: firebaseUser.uid,
-        type: 'WITHDRAWAL',
+      const data = await apiPost<{ refCode: string }>('/api/submit-funding', {
+        type: 'WIRE_WITHDRAWAL',
         amount,
-        status: 'PENDING',
-        timestamp: new Date().toISOString(),
-        bankToken: 'wire',
-        wireBankName: wireSettings.bankName,
-        wireRouting: wireSettings.routingNumber,
-        wireAccount: wireSettings.accountNumber,
-        wireBeneficiary: wireSettings.beneficiaryName,
       });
-
-      await addAdminRequest({
-        userId: firebaseUser.uid,
-        userEmail: firebaseUser.email || 'anonymous',
-        transactionId: txId,
-        type: 'WITHDRAWAL',
-        method: 'WIRE',
-        amount,
-        status: 'PENDING',
-        timestamp: new Date().toISOString(),
-        wireBankName: wireSettings.bankName,
-        wireRouting: wireSettings.routingNumber,
-        wireAccount: wireSettings.accountNumber,
-        wireBeneficiary: wireSettings.beneficiaryName,
-      });
-
-      const msg = `📤 <b>New Bank Wire Withdrawal Request</b>\n\n` +
-        `• <b>User:</b> ${firebaseUser.email}\n` +
-        `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
-        `• <b>Bank Name:</b> ${wireSettings.bankName}\n` +
-        `• <b>Beneficiary:</b> ${wireSettings.beneficiaryName}\n` +
-        `• <b>Routing:</b> <code>${wireSettings.routingNumber}</code>\n` +
-        `• <b>Account:</b> <code>${wireSettings.accountNumber}</code>\n` +
-        `• <b>Status:</b> PENDING — awaiting admin approval\n` +
-        `• <b>Date:</b> ${new Date().toLocaleString()}`;
-      await sendTelegramNotification(msg);
-
-      setFundingConfirm({ type: 'WITHDRAWAL', method: 'Bank Wire', amount, refCode: txId.slice(0, 8).toUpperCase() });
+      setFundingConfirm({ type: 'WITHDRAWAL', method: 'Bank Wire', amount, refCode: data.refCode });
       setSidebarFundingAmt('500.00');
     } catch (e: any) {
       setErrorMessage(e.message || 'Error processing bank wire withdrawal.');
@@ -589,41 +467,16 @@ export default function App() {
   };
 
   const handleGenerateNowPaymentsInvoice = async (customAmt?: string) => {
-    if (!userData || !firebaseUser) return;
+    if (!firebaseUser) return;
     const amount = parseFloat(customAmt ?? sidebarFundingAmt);
     if (isNaN(amount) || amount < 5) { setErrorMessage('Minimum deposit is $5.00.'); return; }
 
     setIsProcessing(true);
     try {
-      const txId = await addTransaction(firebaseUser.uid, {
-        account_id: firebaseUser.uid,
-        type: 'DEPOSIT',
+      const data = await apiPost<{ invoice_url: string }>('/api/create-invoice', {
         amount,
-        status: 'PENDING',
-        timestamp: new Date().toISOString(),
-        bankToken: `crypto-np-pending`,
+        currency: selectedCoin,
       });
-
-      const res = await fetch('/api/create-invoice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount, currency: selectedCoin, uid: firebaseUser.uid, txId })
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to generate invoice');
-      }
-
-      const msg = `⚡ <b>New Crypto Deposit Redirect</b>\n\n` +
-        `• <b>User:</b> ${firebaseUser.email}\n` +
-        `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
-        `• <b>Coin:</b> ${selectedCoin}\n` +
-        `• <b>Ref:</b> <code>${txId.slice(0, 8).toUpperCase()}-NP</code>\n` +
-        `• <b>Date:</b> ${new Date().toLocaleString()}`;
-      await sendTelegramNotification(msg);
-
-      // Redirect user to the official NOWPayments gateway
       window.location.href = data.invoice_url;
     } catch (e: any) {
       setErrorMessage(e.message || 'Error generating deposit invoice.');
@@ -632,44 +485,18 @@ export default function App() {
   };
 
   const handleWireDepositNotice = async (customAmt?: string, screenshotBase64?: string) => {
-    if (!userData || !firebaseUser) return;
+    if (!firebaseUser) return;
     const amount = parseFloat(customAmt ?? sidebarFundingAmt);
     if (isNaN(amount) || amount < 50) { setErrorMessage('Wire minimum is $50.00.'); return; }
 
     setIsProcessing(true);
     try {
-      const txId = await addTransaction(firebaseUser.uid, {
-        account_id: firebaseUser.uid,
-        type: 'DEPOSIT',
+      const data = await apiPost<{ refCode: string }>('/api/submit-funding', {
+        type: 'WIRE_DEPOSIT',
         amount,
-        status: 'PENDING',
-        timestamp: new Date().toISOString(),
-        bankToken: 'wire',
         screenshotBase64,
       });
-
-      await addAdminRequest({
-        userId: firebaseUser.uid,
-        userEmail: firebaseUser.email || 'anonymous',
-        transactionId: txId,
-        type: 'DEPOSIT',
-        method: 'WIRE',
-        amount,
-        status: 'PENDING',
-        timestamp: new Date().toISOString(),
-        screenshotBase64,
-      });
-
-      const refCode = `${txId.slice(0, 8).toUpperCase()}-WIRE`;
-      const msg = `⚡ <b>New Wire Deposit Notice</b>\n\n` +
-        `• <b>User:</b> ${firebaseUser.email}\n` +
-        `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
-        `• <b>Memo Reference:</b> <code>${refCode}</code>\n` +
-        `• <b>Status:</b> PENDING — awaiting admin verification\n` +
-        `• <b>Date:</b> ${new Date().toLocaleString()}`;
-      await sendTelegramNotification(msg, screenshotBase64);
-
-      setFundingConfirm({ type: 'DEPOSIT', method: 'Bank Wire', amount, refCode });
+      setFundingConfirm({ type: 'DEPOSIT', method: 'Bank Wire', amount, refCode: data.refCode });
       setSidebarFundingAmt('500.00');
     } catch (e: any) {
       setErrorMessage(e.message || 'Error registering wire notice.');
@@ -677,9 +504,6 @@ export default function App() {
       setIsProcessing(false);
     }
   };
-
-
-
   // ─── Wallet handlers ──────────────────────────────────────────────────────
   const handleAddWallet = async (nickname: string, coin: string, address: string) => {
     if (!firebaseUser) return;
@@ -693,39 +517,40 @@ export default function App() {
     setSuccessMessage('Wallet removed.');
   };
 
-  // ─── Settings handlers ────────────────────────────────────────────────────
-  const handleSaveCryptoWithdrawalAddresses = () => {
-    setCryptoSettings(tempCryptoSettings);
-    setSuccessMessage('Crypto withdrawal addresses saved.');
+  const handleSaveProfile = async (fields: { display_name?: string; phone?: string; address?: string }) => {
+    if (!firebaseUser) return;
+    await updateUserProfile(firebaseUser.uid, fields);
+    setSuccessMessage('Profile updated.');
   };
 
-  const handleSaveWireSettings = () => {
-    setWireSettings(tempWireSettings);
-    setSuccessMessage('Wire settings saved.');
+  const handleSaveUserWireBank = async () => {
+    if (!firebaseUser) return;
+    await updateUserWireBank(firebaseUser.uid, userWireForm);
+    setIsEditingUserWire(false);
+    setSuccessMessage('Bank details saved.');
   };
 
-  const handleComplianceChange = async (newStatus: string) => {
-    if (!userData || !firebaseUser) return;
-    await updateBalances(firebaseUser.uid, { ...userData.account.balances });
-    // Update compliance via account doc
-    const { updateAccount } = await import('./utils/db');
-    await updateAccount(firebaseUser.uid, { compliance_status: newStatus as Account['compliance_status'] });
-    setSuccessMessage(`Compliance status updated to ${newStatus}.`);
+  const handleContactSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setContactLoading(true);
+    setContactError(null);
+    try {
+      const data = await apiPost<{ ticketId: string }>('/api/contact-ticket', {
+        name: contactName.trim(),
+        email: contactEmail.trim(),
+        message: contactMessage.trim(),
+        category: contactCategory,
+      });
+      setContactTicketId(data.ticketId);
+      setContactSubmitted(true);
+    } catch (err: any) {
+      setContactError(err?.message || 'Failed to submit ticket. Please try again.');
+    } finally {
+      setContactLoading(false);
+    }
   };
 
-  // ─── Plaid handler ────────────────────────────────────────────────────────
-  const handlePlaidTriggerLink = (onComplete?: () => void) => {
-    setPlaidStep('connecting');
-    setShowPlaidModal(true);
-    setTimeout(() => {
-      setPlaidStep('success');
-      setTimeout(() => {
-        setShowPlaidModal(false);
-        if (onComplete) onComplete();
-      }, 1500);
-    }, 1800);
-  };
-
+  const platformWireDisplay = platformWire || DEFAULT_PLATFORM_WIRE;
   // ─── Chat handler ─────────────────────────────────────────────────────────
   const handleSendChatMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -837,11 +662,11 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <button type="button" onClick={() => { setCurrentPage('login'); setLoginErrorMessage(''); }}
+              <button type="button" onClick={() => { goTo('/login'); setLoginErrorMessage(''); }}
                 className="px-3 md:px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold font-sans text-[10px] md:text-[11px] uppercase tracking-wider text-white transition-all cursor-pointer">
                 Sign In
               </button>
-              <button type="button" onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }}
+              <button type="button" onClick={() => { setOnboardingStep(1); goTo('/onboarding'); }}
                 className="px-3 md:px-4 py-2 bg-white hover:bg-slate-100 rounded-xl font-bold font-sans text-[10px] md:text-[11px] uppercase tracking-wider text-[#A81C24] transition-all shadow-sm cursor-pointer">
                 Get Started
               </button>
@@ -862,11 +687,11 @@ export default function App() {
                       Stop guessing. Start winning. Our AI-powered trading system analyzes millions of data points in real-time to help you open the right stocks at the right time — turning average investments into exceptional gains. Ready to 300%X e.g.: put 5k and get 20k in 4 weeks or more on your capital?
                     </p>
                     <div className="flex flex-col sm:flex-row gap-4 pt-4">
-                      <button type="button" onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }}
+                      <button type="button" onClick={() => { setOnboardingStep(1); goTo('/onboarding'); }}
                         className="px-8 py-4 bg-white hover:bg-slate-55 text-slate-900 border border-slate-100 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">
                         Get Started Free →
                       </button>
-                      <button type="button" onClick={() => setCurrentPage('dashboard')}
+                      <button type="button" onClick={() => goTo('/dashboard')}
                         className="px-8 py-4 bg-[#A81C24] hover:bg-red-700 text-white border border-red-500 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">
                         Claim Your Free Trial Now →
                       </button>
@@ -878,7 +703,7 @@ export default function App() {
                   <div className="lg:col-span-12 xl:col-span-5 relative w-full flex justify-center pt-6 xl:pt-0">
                     <div className="w-full max-w-lg bg-slate-900 border border-red-800/20 rounded-3xl p-2 shadow-2xl hover:scale-[1.01] transition-transform duration-500 overflow-hidden relative">
                       <div className="aspect-[4/3] rounded-2xl overflow-hidden relative bg-slate-950 border border-slate-800">
-                        <img src={tslaTradingTerminalImg} alt="Tesla Fractional Equities Desk" className="w-full h-full object-cover" />
+                        <img src={LANDING_IMAGES.tradingTerminal} alt="Tesla Fractional Equities Desk" className="w-full h-full object-cover" />
                         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent pointer-events-none" />
                       </div>
                     </div>
@@ -924,10 +749,10 @@ export default function App() {
                     >
                       <img
                         src={[
-                          tslaTradingTerminalImg,
-                          tslaCybertruckHeroImg,
-                          vanguardHeroBannerImg,
-                          teslaHoldingImg
+                          LANDING_IMAGES.tradingTerminal,
+                          LANDING_IMAGES.cybertruck,
+                          LANDING_IMAGES.vanguard,
+                          LANDING_IMAGES.teslaHolding
                         ][currentSlide]}
                         alt="Operational Division"
                         className="w-full h-full object-cover"
@@ -1140,7 +965,7 @@ export default function App() {
                       },
                       {
                         question: "Is my personal data and identity secure?",
-                        answer: "Yes, we implement standard KYC compliance protocols and secure SSN/ID verification, storing data under high-grade offsite encryption databases with strict admin-only read controls."
+                        answer: "Account data is protected with Firebase Authentication and Firestore security rules. Sensitive balance and ledger writes are server-only; profile fields are editable by you alone."
                       }
                     ].map((item, idx) => {
                       const isOpen = faqOpenIndex === idx;
@@ -1199,7 +1024,7 @@ export default function App() {
                 </div>
                 <div className="lg:col-span-12 xl:col-span-5 bg-white border border-slate-200 p-3 rounded-3xl shadow-md">
                   <div className="overflow-hidden rounded-2xl border border-slate-100 aspect-video">
-                    <img src={aboutUsHeritageImg} alt="Corporate Office Heritage" className="w-full h-full object-cover" />
+                    <img src={LANDING_IMAGES.aboutHeritage} alt="Corporate Office Heritage" className="w-full h-full object-cover" />
                   </div>
                 </div>
               </div>
@@ -1222,7 +1047,10 @@ export default function App() {
                       className="px-6 py-2.5 bg-[#A81C24] hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-all uppercase cursor-pointer">Open New Ticket</button>
                   </motion.div>
                 ) : (
-                  <form onSubmit={(e) => { e.preventDefault(); setContactLoading(true); setTimeout(() => { setContactTicketId('TSLA-TKT-' + Math.floor(100 + Math.random() * 900)); setContactLoading(false); setContactSubmitted(true); }, 1000); }} className="space-y-4 text-xs font-sans">
+                  <form onSubmit={handleContactSubmit} className="space-y-4 text-xs font-sans">
+                    {contactError && (
+                      <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs px-3.5 py-2.5 rounded-xl">{contactError}</div>
+                    )}
                     <div className="grid grid-cols-2 gap-4">
                       <input type="text" required placeholder="Full name" value={contactName} onChange={(e) => setContactName(e.target.value)} className="w-full bg-slate-50 border border-slate-200 px-3.5 py-3 text-slate-900 rounded-xl focus:border-[#A81C24] focus:outline-none" />
                       <input type="email" required placeholder="Email address" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} className="w-full bg-slate-50 border border-slate-200 px-3.5 py-3 text-slate-900 rounded-xl focus:border-[#A81C24] focus:outline-none" />
@@ -1241,7 +1069,7 @@ export default function App() {
           {/* Sticky footer CTA */}
           <div className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-100 py-3.5 px-4 md:px-8 shadow-md flex items-center justify-between select-none">
             <span className="text-[11px] font-mono text-slate-500 font-bold tracking-tight uppercase">SEC Registered Reg T partner: <strong className="text-slate-800">tslatrade.co.uk</strong></span>
-            <button type="button" onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }}
+            <button type="button" onClick={() => { setOnboardingStep(1); goTo('/onboarding'); }}
               className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer font-sans uppercase shadow-sm">Open Account Now</button>
           </div>
         </div>
@@ -1253,25 +1081,26 @@ export default function App() {
       {currentPage === 'onboarding' && (
         <div className="flex-1 flex flex-col bg-slate-50 select-text pb-20">
           <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 md:px-8 py-4 flex items-center justify-between select-none font-sans">
-            <button onClick={() => setCurrentPage('landing')} className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-600 hover:text-emerald-800 uppercase cursor-pointer">
+            <button onClick={() => goTo('/landing')} className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-600 hover:text-emerald-800 uppercase cursor-pointer">
               <span>➔</span><span>Back to Landing</span>
             </button>
             <div className="flex items-center gap-2 select-none">
               <YieldMaxLogo className="h-7 w-7 shrink-0 drop-shadow-[0_1px_5px_rgba(239,68,68,0.25)]" />
               <span className="font-sans font-black text-xs tracking-tight uppercase text-slate-900">YieldMax FX</span>
             </div>
-            <span className="text-[10px] uppercase font-bold text-slate-400 font-mono tracking-widest bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full select-none">STEP {onboardingStep} OF 3</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400 font-mono tracking-widest bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full select-none">Step {onboardingStep} of 2</span>
           </header>
 
           <div className="flex-grow py-10 px-4 flex items-center justify-center">
             <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden font-sans">
               <div className="p-6 pb-4 border-b border-slate-100 bg-slate-50/50 select-none">
-                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest font-mono">STEP {onboardingStep} OF 2</span>
                 <h2 className="text-xl font-black text-slate-900 tracking-tight leading-none mt-1 uppercase font-sans">
-                  {onboardingStep === 1 ? 'Create Profile' : 'Verify Identity'}
+                  {onboardingStep === 1 ? 'Account Details' : 'Identity Verification'}
                 </h2>
                 <p className="text-xs text-slate-500 font-light mt-1.5 leading-normal">
-                  {onboardingStep === 1 ? 'Enter your primary details to initialize your account.' : 'Federal regulations require secure identity checks.'}
+                  {onboardingStep === 1
+                    ? 'Create your login credentials to access the platform.'
+                    : 'Required for account compliance. Your data is encrypted and admin-protected.'}
                 </p>
               </div>
               <div className="p-6 space-y-4">
@@ -1282,7 +1111,19 @@ export default function App() {
                   </motion.div>
                 )}
                 {onboardingStep === 1 && (
-                  <form onSubmit={(e) => { e.preventDefault(); setOnboardingError(null); setOnboardingStep(2); }} className="space-y-4">
+                  <form onSubmit={(e) => {
+                    e.preventDefault();
+                    setOnboardingError(null);
+                    if (!onboardingFirstName.trim() || !onboardingLastName.trim()) {
+                      setOnboardingError('First and last name are required.');
+                      return;
+                    }
+                    if (onboardingPassword.length < 6) {
+                      setOnboardingError('Password must be at least 6 characters.');
+                      return;
+                    }
+                    setOnboardingStep(2);
+                  }} className="space-y-4">
                     <div className="grid grid-cols-2 gap-3.5">
                       <div className="space-y-1">
                         <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">First Name</label>
@@ -1307,7 +1148,7 @@ export default function App() {
                     <button type="submit" className="w-full py-3.5 bg-[#A81C24] hover:bg-red-800 text-white font-black rounded-xl text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer">Continue</button>
                     <div className="text-center pt-2">
                       <span className="text-slate-400 text-xs">Already have an account? </span>
-                      <button type="button" onClick={() => { setCurrentPage('login'); setLoginErrorMessage(null); }} className="text-[#A81C24] hover:text-red-700 text-xs font-bold underline cursor-pointer">Log In</button>
+                      <button type="button" onClick={() => { goTo('/login'); setLoginErrorMessage(null); }} className="text-[#A81C24] hover:text-red-700 text-xs font-bold underline cursor-pointer">Log In</button>
                     </div>
                   </form>
                 )}
@@ -1315,20 +1156,30 @@ export default function App() {
                   <form onSubmit={handleEmailSignup} className="space-y-4">
                     <div className="space-y-1">
                       <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Date of Birth</label>
-                      <input type="text" required placeholder="DD / MM / YYYY" value={onboardingDob} onChange={(e) => setOnboardingDob(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
+                      <input type="date" required value={onboardingDob} onChange={(e) => setOnboardingDob(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors font-mono" />
                     </div>
                     <div className="space-y-1">
                       <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Residential Address</label>
-                      <input type="text" required placeholder="Street, City, Postal Code" value={onboardingAddress} onChange={(e) => setOnboardingAddress(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
+                      <input type="text" required placeholder="Street, City, State, ZIP" value={onboardingAddress} onChange={(e) => setOnboardingAddress(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
                     </div>
                     <div className="space-y-1">
                       <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">SSN / Tax ID</label>
-                      <input type="text" required placeholder="___ - __ - ____" value={onboardingSsn} onChange={(e) => setOnboardingSsn(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors font-mono" />
+                      <input
+                        type="text"
+                        required
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="XXX-XX-XXXX"
+                        value={onboardingTaxId}
+                        onChange={(e) => setOnboardingTaxId(formatTaxIdInput(e.target.value))}
+                        className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors font-mono tracking-wider"
+                      />
+                      <p className="text-[10px] text-slate-400 leading-relaxed">Stored securely. Used only for compliance and account verification.</p>
                     </div>
                     <div className="flex gap-2 pt-2">
-                      <button type="button" onClick={() => setOnboardingStep(1)} className="w-1/3 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer">Back</button>
+                      <button type="button" onClick={() => { setOnboardingStep(1); setOnboardingError(null); }} className="w-1/3 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer">Back</button>
                       <button type="submit" disabled={onboardingLoading} className="flex-1 py-3.5 bg-[#A81C24] hover:bg-red-800 text-white font-black rounded-xl text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2">
-                        {onboardingLoading ? <><RefreshCw className="h-3.5 w-3.5 animate-spin" /><span>Creating Account...</span></> : 'Complete Setup'}
+                        {onboardingLoading ? <><RefreshCw className="h-3.5 w-3.5 animate-spin" /><span>Creating Account...</span></> : 'Create Account'}
                       </button>
                     </div>
                   </form>
@@ -1349,12 +1200,12 @@ export default function App() {
       {currentPage === 'login' && (
         <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-50 to-slate-100 pb-20 justify-center items-center">
           <header className="fixed top-0 inset-x-0 z-40 bg-white border-b border-slate-200 px-4 md:px-8 py-4 flex items-center justify-between select-none font-sans">
-            <button onClick={() => setCurrentPage('landing')} className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-600 hover:text-emerald-800 uppercase cursor-pointer"><span>➔</span><span>Back</span></button>
+            <button onClick={() => goTo('/landing')} className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-600 hover:text-emerald-800 uppercase cursor-pointer"><span>➔</span><span>Back</span></button>
             <div className="flex items-center gap-2">
               <YieldMaxLogo className="h-7 w-7 shrink-0 drop-shadow-[0_1px_5px_rgba(239,68,68,0.25)]" />
               <span className="font-sans font-black text-xs tracking-tight uppercase text-slate-900">YieldMax FX</span>
             </div>
-            <button onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }} className="text-xs font-bold text-[#A81C24] hover:text-red-700 underline cursor-pointer">Create Account</button>
+            <button onClick={() => { setOnboardingStep(1); goTo('/onboarding'); }} className="text-xs font-bold text-[#A81C24] hover:text-red-700 underline cursor-pointer">Create Account</button>
           </header>
 
           <div className="mt-20 w-full max-w-sm px-4">
@@ -1421,7 +1272,7 @@ export default function App() {
 
                 <div className="text-center pt-1">
                   <span className="text-slate-400 text-xs">No account? </span>
-                  <button type="button" onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }} className="text-[#A81C24] hover:text-red-700 text-xs font-bold underline cursor-pointer">Get Started Free</button>
+                  <button type="button" onClick={() => { setOnboardingStep(1); goTo('/onboarding'); }} className="text-[#A81C24] hover:text-red-700 text-xs font-bold underline cursor-pointer">Get Started Free</button>
                 </div>
               </div>
             </div>
@@ -1436,7 +1287,7 @@ export default function App() {
         <div className="h-screen w-screen bg-slate-50 flex overflow-hidden font-sans text-slate-800" id="dashboard-view-layout">
           {/* Desktop sidebar */}
           <div className="hidden lg:block shrink-0 h-screen select-none">
-            <DashboardSidebar complianceStatus={act.compliance_status} onLogout={handleLogout} />
+            <DashboardSidebar onLogout={handleLogout} />
           </div>
 
           <div className="flex-1 flex flex-col h-screen overflow-hidden">
@@ -1516,7 +1367,7 @@ export default function App() {
 
                         {/* Nav content */}
                         <div className="flex-1 overflow-y-auto">
-                          <DashboardSidebar complianceStatus={act.compliance_status} onLogout={handleLogout} />
+                          <DashboardSidebar onLogout={handleLogout} />
                         </div>
 
                         {/* Portfolio snapshot footer */}
@@ -1543,7 +1394,7 @@ export default function App() {
                 <div className="max-w-5xl w-full mx-auto px-4 md:px-8 py-6">
                   <DashboardContent
                     sidebarActiveTab={sidebarActiveTab}
-                    setSidebarActiveTab={setSidebarActiveTab}
+                    setSidebarActiveTab={goDashboardTab}
                     tslaPrice={tslaPrice}
                     tslaChangePercent={tslaQuote.changePercent}
                     portfolio={portfolio}
@@ -1552,7 +1403,6 @@ export default function App() {
                     currentTotalReturnValuePercent={currentTotalReturnValuePercent}
                     currentPortfolioTotalValue={currentPortfolioTotalValue}
                     dbState={{ account: act, transactions: userData?.transactions ?? [], wallets: userData?.wallets ?? [] }}
-                    refreshState={() => { }}
                     setSuccessMessage={setSuccessMessage}
                     setErrorMessage={setErrorMessage}
                     activeExecuteTab={activeExecuteTab}
@@ -1575,12 +1425,17 @@ export default function App() {
                     setWithdrawalMethod={setWithdrawalMethod}
                     sidebarFundingAmt={sidebarFundingAmt}
                     setSidebarFundingAmt={setSidebarFundingAmt}
-                    isSimulatingHold={isProcessing}
+                    isProcessing={isProcessing}
                     selectedCoin={selectedCoin}
                     setSelectedCoin={setSelectedCoin}
-                    cryptoSettings={cryptoSettings}
+                    platformWire={platformWireDisplay}
+                    userWireBank={userData?.account.user_wire_bank}
+                    userWireForm={userWireForm}
+                    setUserWireForm={setUserWireForm}
+                    isEditingUserWire={isEditingUserWire}
+                    setIsEditingUserWire={setIsEditingUserWire}
+                    handleSaveUserWireBank={handleSaveUserWireBank}
                     handleCryptoWithdrawal={handleCryptoWithdrawal}
-                    wireSettings={wireSettings}
                     handleWireWithdrawal={handleWireWithdrawal}
                     COIN_RATES={coinRates}
                     chatMessages={chatMessages}
@@ -1589,17 +1444,7 @@ export default function App() {
                     setChatInput={setChatInput}
                     handleSendChatMessage={handleSendChatMessage}
                     chatEndRef={chatEndRef}
-                    plaidSelectedBank={plaidSelectedBank}
-                    setPlaidSelectedBank={setPlaidSelectedBank}
-                    handlePlaidTriggerLink={handlePlaidTriggerLink}
-                    tempCryptoSettings={tempCryptoSettings}
-                    setTempCryptoSettings={setTempCryptoSettings}
-                    handleSaveCryptoWithdrawalAddresses={handleSaveCryptoWithdrawalAddresses}
-                    tempWireSettings={tempWireSettings}
-                    setTempWireSettings={setTempWireSettings}
-                    handleSaveWireSettings={handleSaveWireSettings}
-                    handleComplianceChange={handleComplianceChange}
-                    handleReset={() => { }}
+                    handleSaveProfile={handleSaveProfile}
                     handleWireDepositNotice={handleWireDepositNotice}
                     handleGenerateNowPaymentsInvoice={handleGenerateNowPaymentsInvoice}
                     savedWallets={userData?.wallets ?? []}
@@ -1607,6 +1452,7 @@ export default function App() {
                     onDeleteWallet={handleDeleteWallet}
                     fundingConfirm={fundingConfirm}
                     onDismissFundingConfirm={() => setFundingConfirm(null)}
+                    firebaseUser={firebaseUser}
                   />
                 </div>
               </div>
@@ -1622,62 +1468,10 @@ export default function App() {
       {/* ADMIN PORTAL (full-page, outside dashboard shell)                   */}
       {/* ================================================================= */}
       {currentPage === 'admin' && (
-        <div className="fixed inset-0 z-[100]">
-          <AdminPortal firebaseUser={firebaseUser} onBack={() => setCurrentPage('landing')} />
+        <div className="fixed inset-0 z-[100] h-dvh w-full overflow-hidden">
+          <AdminPortal firebaseUser={firebaseUser} onBack={() => goTo('/landing')} />
         </div>
       )}
-
-      {/* ================================================================= */}
-      {/* MODAL: PLAID CONNECTION                                             */}
-      {/* ================================================================= */}
-      <AnimatePresence>
-        {showPlaidModal && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl border border-slate-100 font-sans">
-              <div className="bg-[#111827] p-6 text-white pb-10 relative select-none">
-                <button onClick={() => setShowPlaidModal(false)} className="absolute top-4 right-4 text-white/70 hover:text-white p-1 rounded-full hover:bg-white/10 cursor-pointer"><X className="h-4 w-4" /></button>
-                <div className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-1">PLAID SECURED CONNECTION</div>
-                <h3 className="text-2xl font-black tracking-tight text-white leading-tight">Link Bank</h3>
-              </div>
-              <div className="p-6 -mt-6 bg-white rounded-t-2xl relative z-10 space-y-5">
-                {plaidStep === 'select' && (
-                  <div className="space-y-4">
-                    <div className="space-y-2 select-none">
-                      {DEFAULT_BANKS.map((bank) => (
-                        <button key={bank.id} type="button" onClick={() => setPlaidSelectedBank(bank.name)}
-                          className={`w-full p-3.5 rounded-2xl border text-left flex items-center justify-between transition-all cursor-pointer ${plaidSelectedBank === bank.name ? 'border-[#A81C24] bg-red-50/10 shadow-sm' : 'border-slate-200 hover:border-slate-300'}`}>
-                          <div>
-                            <div className="text-xs font-extrabold text-slate-900">{bank.name}</div>
-                            <div className="text-[10px] text-slate-450 font-mono mt-0.5">{bank.type}</div>
-                          </div>
-                          {plaidSelectedBank === bank.name && <div className="h-5 w-5 rounded-full bg-[#A81C24] flex items-center justify-center"><Check className="h-3.5 w-3.5 text-white stroke-[3]" /></div>}
-                        </button>
-                      ))}
-                    </div>
-                    <button type="button" onClick={() => handlePlaidTriggerLink()}
-                      className="w-full py-3.5 bg-slate-950 hover:bg-black text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer">
-                      <span>Agree & Link Instantly</span><ArrowRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-                {plaidStep === 'connecting' && (
-                  <div className="py-8 flex flex-col items-center text-center space-y-4 select-none">
-                    <RefreshCw className="h-8 w-8 text-[#A81C24] animate-spin" />
-                    <div><h4 className="text-slate-800 font-extrabold text-sm">Authenticating...</h4><p className="text-[11px] text-slate-400 mt-1 font-mono">Securing handshake with {plaidSelectedBank}</p></div>
-                  </div>
-                )}
-                {plaidStep === 'success' && (
-                  <div className="py-8 flex flex-col items-center text-center space-y-4 select-none">
-                    <div className="h-12 w-12 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600"><Check className="h-6 w-6 stroke-[3]" /></div>
-                    <div><h4 className="text-emerald-900 font-black text-base">Success!</h4><p className="text-[11px] text-slate-500 mt-1 font-light">Bank linked successfully.</p></div>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
 
       {/* ================================================================= */}
       {/* MODAL: REVIEW ORDER                                                 */}
@@ -1712,42 +1506,6 @@ export default function App() {
                 <button type="button" onClick={activeExecuteTab === 'BUY' ? executeBuyOrder : executeSellOrder}
                   className="w-full py-3 bg-[#A81C24] hover:bg-[#8f151c] text-white font-extrabold rounded-full text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer">Confirm Order</button>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ================================================================= */}
-      {/* MODAL: NOWPayments Invoice                                          */}
-      {/* ================================================================= */}
-      <AnimatePresence>
-        {npInvoiceModalOpen && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl border border-slate-200 font-sans p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-extrabold text-slate-900">Crypto Deposit</h3>
-                <button type="button" onClick={() => { setNpInvoiceModalOpen(false); setNpInvoiceStatus('AWAITING'); }} className="p-1 rounded-full hover:bg-slate-100 cursor-pointer"><X className="h-4 w-4 text-slate-500" /></button>
-              </div>
-              {npInvoiceStatus === 'AWAITING' && (
-                <>
-                  <p className="text-xs text-slate-500">Send exactly <strong>{npInvoiceAmountCrypto} {npInvoiceCoin}</strong> (≈ ${npInvoiceAmountUsd.toFixed(2)}) to:</p>
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono text-[10px] text-slate-700 break-all select-all">{npInvoiceAddress}</div>
-                  <p className="text-[10px] text-slate-400 mt-4 text-center">Awaiting blockchain confirmation. Your balance will update automatically.</p>
-                </>
-              )}
-              {npInvoiceStatus === 'CONFIRMING' && (
-                <div className="py-8 flex flex-col items-center text-center space-y-4">
-                  <RefreshCw className="h-8 w-8 text-emerald-600 animate-spin" />
-                  <p className="text-sm font-bold text-slate-700">Confirming on blockchain...</p>
-                </div>
-              )}
-              {npInvoiceStatus === 'SUCCESS' && (
-                <div className="py-8 flex flex-col items-center text-center space-y-4">
-                  <div className="h-12 w-12 rounded-full bg-emerald-100 flex items-center justify-center"><Check className="h-6 w-6 text-emerald-600 stroke-[3]" /></div>
-                  <p className="text-sm font-bold text-emerald-700">Payment confirmed!</p>
-                </div>
-              )}
             </motion.div>
           </div>
         )}

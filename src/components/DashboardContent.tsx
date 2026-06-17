@@ -30,10 +30,13 @@ import {
 } from 'lucide-react';
 import TradingViewWidget from './TradingViewWidget';
 import { compressImage } from '../utils/telegram';
+import { linkGoogleToCurrentUser, getFirebaseAuthErrorMessage } from '../utils/firebase';
+
+import type { PlatformWire, UserWireBank } from '../types';
 
 interface DashboardContentProps {
   sidebarActiveTab: 'portfolio' | 'funding' | 'wallet' | 'chat' | 'settings';
-  setSidebarActiveTab: (tab: any) => void;
+  setSidebarActiveTab: (tab: 'portfolio' | 'funding' | 'wallet' | 'chat' | 'settings') => void;
   tslaPrice: number;
   tslaChangePercent: number;
   portfolio: { tsla_shares: number; avg_price: number };
@@ -41,12 +44,9 @@ interface DashboardContentProps {
   currentTotalReturn: number;
   currentTotalReturnValuePercent: number;
   currentPortfolioTotalValue: number;
-
   dbState: any;
-  refreshState: () => void;
   setSuccessMessage: (msg: string | null) => void;
   setErrorMessage: (msg: string | null) => void;
-
   activeExecuteTab: 'BUY' | 'SELL';
   setActiveExecuteTab: (val: 'BUY' | 'SELL') => void;
   orderType: string;
@@ -59,8 +59,6 @@ interface DashboardContentProps {
   estimatedCostText: string;
   setReviewOrderModal: (val: boolean) => void;
   act: any;
-
-  // Funding Desk Props
   sidebarFlowType: 'DEPOSIT' | 'WITHDRAWAL';
   setSidebarFlowType: (val: 'DEPOSIT' | 'WITHDRAWAL') => void;
   depositMethod: 'NOWPAYMENTS' | 'WIRE';
@@ -69,43 +67,31 @@ interface DashboardContentProps {
   setWithdrawalMethod: (val: 'CRYPTO' | 'WIRE') => void;
   sidebarFundingAmt: string;
   setSidebarFundingAmt: (val: string) => void;
-  isSimulatingHold: boolean;
+  isProcessing: boolean;
   selectedCoin: string;
   setSelectedCoin: (coin: string) => void;
-  cryptoSettings: { [key: string]: string };
+  platformWire: PlatformWire;
+  userWireBank?: UserWireBank;
+  userWireForm: UserWireBank;
+  setUserWireForm: (val: UserWireBank) => void;
+  isEditingUserWire: boolean;
+  setIsEditingUserWire: (val: boolean) => void;
+  handleSaveUserWireBank: () => void;
   handleCryptoWithdrawal: (val?: string) => void;
-  wireSettings: any;
   handleWireWithdrawal: (val?: string) => void;
   COIN_RATES: { [key: string]: number };
-
-  // Chat/Support Props
   chatMessages: any[];
   isTypingSupport: boolean;
   chatInput: string;
   setChatInput: (val: string) => void;
   handleSendChatMessage: (e: React.FormEvent) => void;
   chatEndRef: React.RefObject<HTMLDivElement | null>;
-
-  // Plaid Props
-  plaidSelectedBank: string;
-  setPlaidSelectedBank: (val: string) => void;
-  handlePlaidTriggerLink: () => void;
-
-  // Settings configs
-  tempCryptoSettings: { [key: string]: string };
-  setTempCryptoSettings: (val: { [key: string]: string }) => void;
-  handleSaveCryptoWithdrawalAddresses: () => void;
-  tempWireSettings: any;
-  setTempWireSettings: (val: any) => void;
-  handleSaveWireSettings: () => void;
-  handleComplianceChange: (status: string) => void;
-  handleReset: () => void;
+  handleSaveProfile?: (fields: { display_name?: string; phone?: string; address?: string }) => void;
   handleWireDepositNotice: (amt?: string, screenshotBase64?: string) => void;
   handleGenerateNowPaymentsInvoice: (amt?: string) => void | Promise<void>;
   savedWallets?: { id: string; nickname: string; coin: string; address: string; timestamp: string }[];
   onAddWallet?: (nickname: string, coin: string, address: string) => void;
   onDeleteWallet?: (id: string) => void;
-  // Post-submit confirmation (shown after deposit/withdrawal is submitted for approval)
   fundingConfirm?: {
     type: 'DEPOSIT' | 'WITHDRAWAL';
     method: string;
@@ -113,6 +99,7 @@ interface DashboardContentProps {
     refCode: string;
   } | null;
   onDismissFundingConfirm?: () => void;
+  firebaseUser?: { email?: string | null; providerData?: { providerId: string }[] } | null;
 }
 
 export default function DashboardContent(props: DashboardContentProps) {
@@ -127,7 +114,6 @@ export default function DashboardContent(props: DashboardContentProps) {
     currentTotalReturnValuePercent,
     currentPortfolioTotalValue,
     dbState,
-    refreshState,
     setSuccessMessage,
     setErrorMessage,
     activeExecuteTab,
@@ -150,12 +136,17 @@ export default function DashboardContent(props: DashboardContentProps) {
     setWithdrawalMethod,
     sidebarFundingAmt,
     setSidebarFundingAmt,
-    isSimulatingHold,
+    isProcessing,
     selectedCoin,
     setSelectedCoin,
-    cryptoSettings,
+    platformWire,
+    userWireBank,
+    userWireForm,
+    setUserWireForm,
+    isEditingUserWire,
+    setIsEditingUserWire,
+    handleSaveUserWireBank,
     handleCryptoWithdrawal,
-    wireSettings,
     handleWireWithdrawal,
     COIN_RATES,
     chatMessages,
@@ -164,17 +155,7 @@ export default function DashboardContent(props: DashboardContentProps) {
     setChatInput,
     handleSendChatMessage,
     chatEndRef,
-    plaidSelectedBank,
-    setPlaidSelectedBank,
-    handlePlaidTriggerLink,
-    tempCryptoSettings,
-    setTempCryptoSettings,
-    handleSaveCryptoWithdrawalAddresses,
-    tempWireSettings,
-    setTempWireSettings,
-    handleSaveWireSettings,
-    handleComplianceChange,
-    handleReset,
+    handleSaveProfile,
     handleWireDepositNotice,
     handleGenerateNowPaymentsInvoice,
     savedWallets,
@@ -182,7 +163,12 @@ export default function DashboardContent(props: DashboardContentProps) {
     onDeleteWallet,
     fundingConfirm,
     onDismissFundingConfirm,
+    firebaseUser,
   } = props;
+
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const hasPasswordProvider = firebaseUser?.providerData?.some((p) => p.providerId === 'password');
+  const hasGoogleProvider = firebaseUser?.providerData?.some((p) => p.providerId === 'google.com');
 
   React.useEffect(() => {
     if (chatEndRef?.current && sidebarActiveTab === 'chat') {
@@ -196,7 +182,7 @@ export default function DashboardContent(props: DashboardContentProps) {
   const [screenshotBase64, setScreenshotBase64] = useState<string>('');
 
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [isEditingWire, setIsEditingWire] = useState(false);
+  const [profileForm, setProfileForm] = useState({ name: '', phone: '', address: '' });
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -227,7 +213,7 @@ export default function DashboardContent(props: DashboardContentProps) {
   };
 
   const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const masked = 'â€¢â€¢â€¢â€¢â€¢â€¢';
+  const masked = '••••••';
 
   return (
     <div className="w-full">
@@ -283,7 +269,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                   )}
                 </span>
                 <span className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">
-                  Fully settled cash Â· available to withdraw
+                  Fully settled cash · available to withdraw
                 </span>
               </div>
             </div>
@@ -293,7 +279,7 @@ export default function DashboardContent(props: DashboardContentProps) {
               <div className="flex items-center gap-2 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2 text-[11px] text-amber-700 font-medium">
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0 animate-pulse" />
                 <span>
-                  <strong>${fmt(act.balances.pending_deposits)}</strong> pending â€” settling within 1â€“2 business days
+                  <strong>${fmt(act.balances.pending_deposits)}</strong> pending — settling within 1–2 business days
                 </span>
               </div>
             )}
@@ -318,11 +304,11 @@ export default function DashboardContent(props: DashboardContentProps) {
           </div>
 
           {/* 1. Position Valuation Matrix Details (Your Asset Position) - FIRST */}
-          <details className="group bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] select-none overflow-hidden" id="positions-table-dashboard">
+          <details open className="group bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] select-none overflow-hidden" id="positions-table-dashboard">
             <summary className="p-5 md:p-7 flex items-center justify-between cursor-pointer list-none appearance-none font-sans [&::-webkit-details-marker]:hidden hover:bg-slate-50 transition-colors">
               <div>
                 <h3 className="font-extrabold text-slate-900 text-lg sm:text-xl tracking-tight">Positions Income</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Fractional currency custody evaluation with live yield valuations</p>
+                <p className="text-xs text-slate-500 mt-0.5">Live position value and cumulative yield performance</p>
               </div>
               <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center group-open:-scale-y-100 transition-transform duration-300">
                 <ChevronDown className="w-4 h-4 text-slate-500" />
@@ -399,7 +385,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                   ? 'text-emerald-700 bg-emerald-50 border-emerald-200/40'
                   : 'text-rose-700 bg-rose-50 border-rose-200/40'
                   }`}>
-                  {tslaChangePercent >= 0 ? 'â–²' : 'â–¼'} {tslaChangePercent >= 0 ? '+' : ''}{tslaChangePercent.toFixed(2)}% Today
+                  {tslaChangePercent >= 0 ? '▲' : '▼'} {tslaChangePercent >= 0 ? '+' : ''}{tslaChangePercent.toFixed(2)}% Today
                 </div>
               </div>
             </div>
@@ -455,7 +441,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                     className="w-full text-xs p-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-bold cursor-pointer focus:outline-none focus:border-slate-400 transition-colors"
                   >
                     <option value="Market Order" className="font-sans">Market Order (T+1)</option>
-                    <option value="Limit Order" disabled className="font-sans">Limit Order (KYC Required)</option>
+                    <option value="Limit Order" disabled className="font-sans">Limit Order (Coming Soon)</option>
                   </select>
                 </div>
 
@@ -557,7 +543,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                     <th className="p-3">Date</th>
                     <th className="p-3">Description</th>
                     <th className="p-3">Amount</th>
-                    <th className="p-3 text-right">Compliance Status</th>
+                    <th className="p-3 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono text-slate-700 text-[10.5px]">
@@ -566,12 +552,12 @@ export default function DashboardContent(props: DashboardContentProps) {
                       if (tx.type === 'DEPOSIT') {
                         if (tx.bankToken === 'wire') return 'Wire Deposit';
                         if (tx.bankToken?.startsWith('crypto-')) return `Crypto Deposit (${tx.bankToken.replace('crypto-', '').toUpperCase()})`;
-                        if (tx.bankToken === 'tsla-sell') return 'Market Sell â€“ TSLA'; // Moved from WITHDRAWAL
+                        if (tx.bankToken === 'tsla-sell') return 'Market Sell – TSLA';
                         return 'Deposit';
                       } else {
                         if (tx.bankToken === 'wire') return 'Wire Withdrawal';
                         if (tx.bankToken?.startsWith('crypto-')) return `Crypto Withdrawal (${tx.bankToken.replace('crypto-', '').toUpperCase()})`;
-                        if (tx.bankToken === 'tsla-buy') return 'Market Buy â€“ TSLA'; // Moved from DEPOSIT
+                        if (tx.bankToken === 'tsla-buy') return 'Market Buy – TSLA';
                         return 'Outbound Withdrawal';
                       }
                     })();
@@ -650,7 +636,7 @@ export default function DashboardContent(props: DashboardContentProps) {
             <div className="border-b border-slate-100 pb-4 select-none font-sans">
               <h3 className="font-extrabold text-slate-900 text-lg">Wallets</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Link and authenticate your external cryptocurrency custody addresses securely within YieldMax FX dynamic custody DB registries.
+                Save your crypto withdrawal addresses for fast, verified payouts.
               </p>
             </div>
 
@@ -666,18 +652,18 @@ export default function DashboardContent(props: DashboardContentProps) {
               const address = addressField?.value?.trim() || '';
 
               if (!address) {
-                setErrorMessage("Input Error: Target Wallet Destination Address is required.");
+                setErrorMessage("Wallet address is required.");
                 return;
               }
 
               if (address.length < 24) {
-                setErrorMessage(`Compliance Warning: Entered address "${address}" is too short for secure ${coin} industry settlement standards.`);
+                setErrorMessage(`Invalid address — too short for a valid ${coin} address.`);
                 return;
               }
 
               if (onAddWallet) {
                 onAddWallet(nickname, coin, address);
-                setSuccessMessage(`Success: Secure cryptographic node linked for ${coin} clearance.`);
+                setSuccessMessage(`${coin} wallet saved successfully.`);
                 nicknameField.value = '';
                 addressField.value = '';
               }
@@ -740,8 +726,8 @@ export default function DashboardContent(props: DashboardContentProps) {
           {/* Saved Wallets Database Table */}
           <div className="bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] p-6 md:p-8 space-y-4 font-sans">
             <div>
-              <h4 className="font-extrabold text-slate-950 text-sm">Authenticated Target Addresses Registers</h4>
-              <p className="text-xs text-slate-450 mt-1">Active cryptocurrency destinations mapped to this Clearing Sandbox database</p>
+              <h4 className="font-extrabold text-slate-950 text-sm">Saved Wallets</h4>
+              <p className="text-xs text-slate-450 mt-1">Your verified crypto withdrawal addresses</p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -785,10 +771,10 @@ export default function DashboardContent(props: DashboardContentProps) {
                   </div>
                 ))
               ) : (
-                <div className="col-span-1 sm:col-span-2 text-center py-10 bg-slate-50 border border-dashed border-slate-205 rounded-3xl select-none">
+                <div className="col-span-1 sm:col-span-2 text-center py-10 bg-slate-50 border border-dashed border-slate-200 rounded-3xl select-none">
                   <span className="text-3xl">ðŸ“­</span>
-                  <h4 className="text-xs font-extrabold text-slate-500 mt-2 font-sans">No Authenticated Cryptographic Registers Mapped</h4>
-                  <p className="text-[10px] text-slate-400 mt-1 font-mono">Instantiate a secure hardware address hook terminal above to persist it inside database records</p>
+                  <h4 className="text-xs font-extrabold text-slate-500 mt-2 font-sans">No wallets saved yet</h4>
+                  <p className="text-[10px] text-slate-400 mt-1">Add an address above to save a withdrawal destination</p>
                 </div>
               )}
             </div>
@@ -803,70 +789,35 @@ export default function DashboardContent(props: DashboardContentProps) {
               </p>
             </div>
 
-            {isEditingWire ? (
+            {isEditingUserWire ? (
               <div className="space-y-4 font-sans">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">
-                      Bank Name
-                    </label>
-                    <input
-                      type="text"
-                      value={tempWireSettings.bankName || ''}
-                      onChange={(e) => setTempWireSettings({ ...tempWireSettings, bankName: e.target.value })}
-                      className="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-500 transition-all"
-                    />
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Bank Name</label>
+                    <input type="text" value={userWireForm.bankName} onChange={(e) => setUserWireForm({ ...userWireForm, bankName: e.target.value })}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-500 transition-all" />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">
-                      Beneficiary Name
-                    </label>
-                    <input
-                      type="text"
-                      value={tempWireSettings.beneficiaryName || ''}
-                      onChange={(e) => setTempWireSettings({ ...tempWireSettings, beneficiaryName: e.target.value })}
-                      className="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-500 transition-all"
-                    />
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Beneficiary Name</label>
+                    <input type="text" value={userWireForm.beneficiaryName} onChange={(e) => setUserWireForm({ ...userWireForm, beneficiaryName: e.target.value })}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-500 transition-all" />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">
-                      Account Number
-                    </label>
-                    <input
-                      type="text"
-                      value={tempWireSettings.accountNumber || ''}
-                      onChange={(e) => setTempWireSettings({ ...tempWireSettings, accountNumber: e.target.value })}
-                      className="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-500 transition-all"
-                    />
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Account Number</label>
+                    <input type="text" value={userWireForm.accountNumber} onChange={(e) => setUserWireForm({ ...userWireForm, accountNumber: e.target.value })}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-500 transition-all" />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">
-                      Routing Number
-                    </label>
-                    <input
-                      type="text"
-                      value={tempWireSettings.routingNumber || ''}
-                      onChange={(e) => setTempWireSettings({ ...tempWireSettings, routingNumber: e.target.value })}
-                      className="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-500 transition-all"
-                    />
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Routing Number</label>
+                    <input type="text" value={userWireForm.routingNumber} onChange={(e) => setUserWireForm({ ...userWireForm, routingNumber: e.target.value })}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-emerald-500 transition-all" />
                   </div>
                 </div>
-
                 <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingWire(false)}
-                    className="w-full py-3.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer shadow-sm"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { handleSaveWireSettings(); setIsEditingWire(false); }}
-                    className="w-full py-3.5 bg-slate-900 hover:bg-black text-white font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
-                  >
-                    <span>Save Bank Information</span>
-                  </button>
+                  <button type="button" onClick={() => setIsEditingUserWire(false)}
+                    className="w-full py-3.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer shadow-sm">Cancel</button>
+                  <button type="button" onClick={handleSaveUserWireBank}
+                    className="w-full py-3.5 bg-slate-900 hover:bg-black text-white font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer shadow-sm">Save Bank Details</button>
                 </div>
               </div>
             ) : (
@@ -874,26 +825,23 @@ export default function DashboardContent(props: DashboardContentProps) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div className="space-y-1.5 border-b border-slate-100 pb-3">
                     <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-mono">Bank Name</span>
-                    <span className="text-slate-900 font-bold text-sm block mt-1">{tempWireSettings.bankName || 'Not configured'}</span>
+                    <span className="text-slate-900 font-bold text-sm block mt-1">{userWireBank?.bankName || 'Not configured'}</span>
                   </div>
                   <div className="space-y-1.5 border-b border-slate-100 pb-3">
                     <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-mono">Beneficiary Name</span>
-                    <span className="text-slate-900 font-bold text-sm block mt-1">{tempWireSettings.beneficiaryName || 'Not configured'}</span>
+                    <span className="text-slate-900 font-bold text-sm block mt-1">{userWireBank?.beneficiaryName || 'Not configured'}</span>
                   </div>
                   <div className="space-y-1.5 border-b border-slate-100 pb-3">
                     <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-mono">Account Number</span>
-                    <span className="text-slate-900 font-bold text-sm block mt-1">{tempWireSettings.accountNumber ? `â€¢â€¢â€¢â€¢ ${tempWireSettings.accountNumber.slice(-4)}` : 'Not configured'}</span>
+                    <span className="text-slate-900 font-bold text-sm block mt-1">{userWireBank?.accountNumber ? `•••• ${userWireBank.accountNumber.slice(-4)}` : 'Not configured'}</span>
                   </div>
                   <div className="space-y-1.5 border-b border-slate-100 pb-3">
                     <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-mono">Routing Number</span>
-                    <span className="text-slate-900 font-bold text-sm block mt-1">{tempWireSettings.routingNumber || 'Not configured'}</span>
+                    <span className="text-slate-900 font-bold text-sm block mt-1">{userWireBank?.routingNumber || 'Not configured'}</span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsEditingWire(true)}
-                  className="w-full py-3.5 border border-slate-200 hover:border-slate-300 text-slate-700 font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
-                >
+                <button type="button" onClick={() => setIsEditingUserWire(true)}
+                  className="w-full py-3.5 border border-slate-200 hover:border-slate-300 text-slate-700 font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm">
                   <Settings className="h-4 w-4" /> Update Bank Details
                 </button>
               </div>
@@ -909,7 +857,7 @@ export default function DashboardContent(props: DashboardContentProps) {
           {/* Page Header */}
           <div className="select-none font-sans">
             <h2 className="font-extrabold text-slate-900 text-xl tracking-tight">Funding Desk</h2>
-            <p className="text-xs text-slate-500 mt-1">Deposit or withdraw USD cash buying power inside your YieldMax FX secure wallet</p>
+            <p className="text-xs text-slate-500 mt-1">Add funds or withdraw your settled cash balance</p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1130,13 +1078,13 @@ export default function DashboardContent(props: DashboardContentProps) {
 
                         <button
                           type="button"
-                          disabled={isSimulatingHold || !sidebarFundingAmt || parseFloat(sidebarFundingAmt) < 5}
+                          disabled={isProcessing || !sidebarFundingAmt || parseFloat(sidebarFundingAmt) < 5}
                           onClick={() => handleGenerateNowPaymentsInvoice(sidebarFundingAmt)}
                           className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-extrabold text-xs uppercase tracking-widest rounded-2xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
                         >
-                          {isSimulatingHold
+                          {isProcessing
                             ? <><RefreshCw className="h-4 w-4 animate-spin" /><span>Processing...</span></>
-                            : <><Sparkles className="h-4 w-4" /><span>Generate Crypto Deposit Invoice</span></>
+                            : <><Sparkles className="h-4 w-4" /><span>Pay with Crypto</span></>
                           }
                         </button>
                       </>
@@ -1151,20 +1099,20 @@ export default function DashboardContent(props: DashboardContentProps) {
                           </div>
                           <div className="space-y-2.5 text-xs font-mono">
                             {[
-                              { label: 'Beneficiary Bank', val: wireSettings.bankName || 'YieldMax Escrow Bank NY, LLC' },
-                              { label: 'Beneficiary Name', val: wireSettings.beneficiaryName || 'YieldMax FX Operations' },
-                              { label: 'Routing (ABA)', val: wireSettings.routingNumber || '021000021' },
-                              { label: 'Account Number', val: wireSettings.accountNumber || 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢' },
+                              { label: 'Beneficiary Bank', val: platformWire.bankName || 'YieldMax Escrow Bank NY, LLC' },
+                              { label: 'Beneficiary Name', val: platformWire.beneficiaryName || 'YieldMax FX Operations' },
+                              { label: 'Routing (ABA)', val: platformWire.routingNumber || '021000021' },
+                              { label: 'Account Number', val: platformWire.accountNumber || '••••••••••' },
                             ].map(({ label, val }) => (
                               <div key={label} className="flex items-center justify-between">
                                 <span className="text-slate-500 font-sans">{label}</span>
                                 <strong className="text-slate-900 select-all">{val}</strong>
                               </div>
                             ))}
-                            {wireSettings.swiftBic && (
+                            {platformWire.swiftBic && (
                               <div className="flex items-center justify-between">
                                 <span className="text-slate-500 font-sans">SWIFT / BIC</span>
-                                <strong className="text-slate-900">{wireSettings.swiftBic}</strong>
+                                <strong className="text-slate-900">{platformWire.swiftBic}</strong>
                               </div>
                             )}
                             <div className="flex items-center justify-between bg-emerald-50 p-3 rounded-xl border border-emerald-100 mt-2">
@@ -1198,11 +1146,11 @@ export default function DashboardContent(props: DashboardContentProps) {
 
                         <button
                           type="button"
-                          disabled={isSimulatingHold || !screenshotBase64 || !sidebarFundingAmt || parseFloat(sidebarFundingAmt) < 50}
+                          disabled={isProcessing || !screenshotBase64 || !sidebarFundingAmt || parseFloat(sidebarFundingAmt) < 50}
                           onClick={() => { handleWireDepositNotice(sidebarFundingAmt, screenshotBase64); handleClearScreenshot(); }}
                           className="w-full py-4 bg-slate-900 hover:bg-black disabled:bg-slate-200 disabled:text-slate-400 text-white font-extrabold text-xs uppercase tracking-widest rounded-2xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
                         >
-                          {isSimulatingHold
+                          {isProcessing
                             ? <><RefreshCw className="h-4 w-4 animate-spin" /><span>Submitting...</span></>
                             : <span>Submit Wire Deposit Notice</span>
                           }
@@ -1272,13 +1220,13 @@ export default function DashboardContent(props: DashboardContentProps) {
 
                         <button
                           type="button"
-                          disabled={isSimulatingHold || !savedWallets?.find(w => w.coin.toUpperCase() === selectedCoin.toUpperCase()) || !sidebarFundingAmt || parseFloat(sidebarFundingAmt) <= 0}
+                          disabled={isProcessing || !savedWallets?.find(w => w.coin.toUpperCase() === selectedCoin.toUpperCase()) || !sidebarFundingAmt || parseFloat(sidebarFundingAmt) <= 0}
                           onClick={() => handleCryptoWithdrawal(sidebarFundingAmt)}
                           className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 font-extrabold text-white text-xs uppercase tracking-widest rounded-2xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
                         >
-                          {isSimulatingHold
+                          {isProcessing
                             ? <><RefreshCw className="h-4 w-4 animate-spin" /><span>Submitting...</span></>
-                            : <span>Submit Crypto Withdrawal</span>
+                            : <span>Submit Withdrawal</span>
                           }
                         </button>
                       </>
@@ -1288,13 +1236,13 @@ export default function DashboardContent(props: DashboardContentProps) {
                       <>
                         <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3">
                           <h4 className="font-bold text-slate-800 text-xs uppercase tracking-wider pb-3 border-b border-slate-200">Bank Wire Information</h4>
-                          {wireSettings.bankName ? (
+                          {userWireBank?.bankName ? (
                             <div className="space-y-2.5 text-xs font-mono">
                               {[
-                                { label: 'Beneficiary Bank', val: wireSettings.bankName },
-                                { label: 'Account Beneficiary', val: wireSettings.beneficiaryName },
-                                { label: 'Routing Number', val: wireSettings.routingNumber },
-                                { label: 'Account Number', val: `•••• ${wireSettings.accountNumber.slice(-4)}` },
+                                { label: 'Beneficiary Bank', val: userWireBank.bankName },
+                                { label: 'Account Beneficiary', val: userWireBank.beneficiaryName },
+                                { label: 'Routing Number', val: userWireBank.routingNumber },
+                                { label: 'Account Number', val: `•••• ${userWireBank.accountNumber.slice(-4)}` },
                               ].map(({ label, val }) => (
                                 <div key={label} className="flex items-center justify-between">
                                   <span className="text-slate-500 font-sans">{label}</span>
@@ -1310,14 +1258,14 @@ export default function DashboardContent(props: DashboardContentProps) {
                           )}
                         </div>
 
-                        {wireSettings.bankName ? (
+                        {userWireBank?.bankName ? (
                           <button
                             type="button"
-                            disabled={isSimulatingHold || !sidebarFundingAmt || parseFloat(sidebarFundingAmt) <= 0}
+                            disabled={isProcessing || !sidebarFundingAmt || parseFloat(sidebarFundingAmt) <= 0}
                             onClick={() => handleWireWithdrawal(sidebarFundingAmt)}
                             className="w-full py-4 bg-slate-900 hover:bg-black disabled:bg-slate-200 disabled:text-slate-400 font-extrabold text-white text-xs uppercase tracking-widest rounded-2xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
                           >
-                            {isSimulatingHold
+                            {isProcessing
                               ? <><RefreshCw className="h-4 w-4 animate-spin" /><span>Submitting...</span></>
                               : <span>Submit Wire Withdrawal</span>
                             }
@@ -1336,19 +1284,18 @@ export default function DashboardContent(props: DashboardContentProps) {
                   </div>
                 )}
 
-                {/* â”€â”€â”€ Post-submit pending confirmation â”€â”€â”€ */}
                 {fundingConfirm && (
                   <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 space-y-4 font-sans">
                     <div className="flex items-start gap-3">
-                      <span className="text-2xl mt-0.5">â³</span>
+                      <span className="text-2xl mt-0.5">⏳</span>
                       <div>
                         <p className="font-extrabold text-amber-900 text-sm">
-                          {fundingConfirm.type === 'DEPOSIT' ? 'Deposit' : 'Withdrawal'} Submitted â€” Pending Approval
+                          {fundingConfirm.type === 'DEPOSIT' ? 'Deposit' : 'Withdrawal'} Submitted — Pending Review
                         </p>
                         <p className="text-xs text-amber-700 mt-1 leading-relaxed">
-                          Your {fundingConfirm.type === 'DEPOSIT' ? 'deposit' : 'withdrawal'} request has been received and is
-                          awaiting admin review. Your balance will update automatically once approved.
-                          <strong className="block mt-1">Nothing happens until admin approves.</strong>
+                          {fundingConfirm.type === 'DEPOSIT'
+                            ? 'Your wire deposit notice was received. Operations will verify the transfer and credit your balance once confirmed.'
+                            : 'Your withdrawal request is queued for operations review. Funds are not deducted until approved and sent.'}
                         </p>
                       </div>
                     </div>
@@ -1492,24 +1439,64 @@ export default function DashboardContent(props: DashboardContentProps) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Full Name</label>
-                    <input type="text" defaultValue="John Doe" className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors text-slate-800 font-medium" />
+                    <input
+                      type="text"
+                      value={profileForm.name}
+                      onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                      placeholder="Your full name"
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors text-slate-800 font-medium"
+                    />
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Email Address</label>
-                    <input type="email" defaultValue="user@yieldmax.fx" readOnly className="w-full p-3 bg-slate-100/50 text-slate-500 border border-slate-200 rounded-xl cursor-not-allowed focus:outline-none font-medium" />
+                    <input
+                      type="email"
+                      value={act?.email || ''}
+                      readOnly
+                      className="w-full p-3 bg-slate-100/50 text-slate-500 border border-slate-200 rounded-xl cursor-not-allowed focus:outline-none font-medium"
+                    />
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Phone Number</label>
-                    <input type="tel" defaultValue="+1 (555) 123-4567" className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors text-slate-800 font-medium" />
+                    <input
+                      type="tel"
+                      value={profileForm.phone}
+                      onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                      placeholder="+1 (555) 000-0000"
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors text-slate-800 font-medium"
+                    />
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Residential Address</label>
-                    <input type="text" defaultValue="123 Financial Way, NY 10001" className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors text-slate-800 font-medium" />
+                    <input
+                      type="text"
+                      value={profileForm.address}
+                      onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                      placeholder="Street, City, State, ZIP"
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors text-slate-800 font-medium"
+                    />
                   </div>
                 </div>
                 <div className="pt-2 flex gap-3">
-                  <button type="button" onClick={() => setIsEditingProfile(false)} className="px-5 py-3 text-xs tracking-wider uppercase bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold rounded-xl transition-colors cursor-pointer">Cancel</button>
-                  <button type="button" onClick={() => setIsEditingProfile(false)} className="px-5 py-3 text-xs tracking-wider uppercase bg-slate-900 hover:bg-black text-white font-extrabold rounded-xl transition-colors cursor-pointer">Save Changes</button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingProfile(false)}
+                    className="px-5 py-3 text-xs tracking-wider uppercase bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold rounded-xl transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (handleSaveProfile) {
+                        handleSaveProfile({ display_name: profileForm.name, phone: profileForm.phone, address: profileForm.address });
+                      }
+                      setIsEditingProfile(false);
+                    }}
+                    className="px-5 py-3 text-xs tracking-wider uppercase bg-slate-900 hover:bg-black text-white font-extrabold rounded-xl transition-colors cursor-pointer"
+                  >
+                    Save Changes
+                  </button>
                 </div>
               </div>
             ) : (
@@ -1517,23 +1504,30 @@ export default function DashboardContent(props: DashboardContentProps) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div className="space-y-1.5 border-b border-slate-100 pb-3">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Full Name</span>
-                    <span className="text-slate-900 font-bold text-sm block mt-1">John Doe</span>
+                    <span className="text-slate-900 font-bold text-sm block mt-1">{act?.display_name || 'Not set'}</span>
                   </div>
                   <div className="space-y-1.5 border-b border-slate-100 pb-3">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Email Address</span>
-                    <span className="text-slate-900 font-bold text-sm block mt-1">user@yieldmax.fx</span>
+                    <span className="text-slate-900 font-bold text-sm block mt-1">{act?.email || 'Not set'}</span>
                   </div>
                   <div className="space-y-1.5 border-b border-slate-100 pb-3">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Phone Number</span>
-                    <span className="text-slate-900 font-bold text-sm block mt-1">+1 (555) 123-4567</span>
+                    <span className="text-slate-900 font-bold text-sm block mt-1">{act?.phone || 'Not set'}</span>
                   </div>
                   <div className="space-y-1.5 border-b border-slate-100 pb-3">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Residential Address</span>
-                    <span className="text-slate-900 font-bold text-sm block mt-1">123 Financial Way, NY 10001</span>
+                    <span className="text-slate-900 font-bold text-sm block mt-1">{act?.address || 'Not set'}</span>
                   </div>
                 </div>
                 <div className="pt-2">
-                  <button type="button" onClick={() => setIsEditingProfile(true)} className="px-5 py-2.5 text-xs tracking-wider uppercase border border-slate-200 hover:border-slate-300 text-slate-700 font-extrabold rounded-xl transition-colors cursor-pointer flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileForm({ name: act?.display_name || '', phone: act?.phone || '', address: act?.address || '' });
+                      setIsEditingProfile(true);
+                    }}
+                    className="px-5 py-2.5 text-xs tracking-wider uppercase border border-slate-200 hover:border-slate-300 text-slate-700 font-extrabold rounded-xl transition-colors cursor-pointer flex items-center gap-2"
+                  >
                     <Settings className="h-3.5 w-3.5" /> Edit Profile
                   </button>
                 </div>
@@ -1541,28 +1535,33 @@ export default function DashboardContent(props: DashboardContentProps) {
             )}
           </div>
 
-          {/* Preferences */}
-          <div className="bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] p-6 md:p-8 space-y-4">
-            <div className="border-b border-slate-100 pb-3 mb-4 font-sans flex items-center justify-between">
-              <div>
-                <h3 className="font-extrabold text-slate-900 text-lg">Account Preferences</h3>
-                <p className="text-xs text-slate-450 mt-0.5">Customize your interface and notification settings</p>
+          {/* Sign-in methods */}
+          {hasPasswordProvider && !hasGoogleProvider && (
+            <div className="bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] p-6 md:p-8 space-y-4">
+              <div className="border-b border-slate-100 pb-3 font-sans">
+                <h3 className="font-extrabold text-slate-900 text-lg">Sign-in Methods</h3>
+                <p className="text-xs text-slate-450 mt-0.5">Link Google to this account so both methods use the same portfolio.</p>
               </div>
-              <Settings className="h-5 w-5 text-emerald-600" />
+              <button
+                type="button"
+                disabled={linkingGoogle}
+                onClick={async () => {
+                  setLinkingGoogle(true);
+                  try {
+                    await linkGoogleToCurrentUser();
+                    setSuccessMessage('Google account linked. You can now sign in with either method.');
+                  } catch (err: unknown) {
+                    setErrorMessage(getFirebaseAuthErrorMessage(err, 'Could not link Google account.'));
+                  } finally {
+                    setLinkingGoogle(false);
+                  }
+                }}
+                className="px-5 py-3 text-xs tracking-wider uppercase bg-slate-900 hover:bg-black text-white font-extrabold rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {linkingGoogle ? 'Linking...' : 'Link Google Account'}
+              </button>
             </div>
-
-            <div className="space-y-3 text-xs font-sans">
-              <div className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-150">
-                <div>
-                  <span className="font-bold text-slate-900 block text-sm">Email Notifications</span>
-                  <span className="text-[11px] text-slate-500 block mt-0.5">Receive alerts for trades and deposits</span>
-                </div>
-                <div className="w-10 h-6 bg-emerald-500 rounded-full flex items-center p-1 cursor-pointer">
-                  <div className="w-4 h-4 bg-white rounded-full translate-x-4 shadow-sm" />
-                </div>
-              </div>
-            </div>
-          </div>
+          )}
 
           {/* System Identifiers */}
           <details className="bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] p-6 space-y-4 group">

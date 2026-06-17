@@ -1,44 +1,29 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { 
-  Activity, 
+import {
+  Activity,
   CreditCard,
-  DollarSign,
+  Wallet,
   MessageSquare,
   Sliders,
-  LogOut,
-  UserCheck,
-  ShieldCheck,
-  Menu,
-  X,
-  TrendingUp
 } from 'lucide-react';
 import { YieldMaxLogo } from './YieldMaxLogo';
 
 interface SidebarProps {
-  complianceStatus?: string;
   onLogout?: () => void;
 }
 
-export default function DashboardSidebar({ 
-  complianceStatus = 'APPROVED',
-  onLogout
-}: SidebarProps) {
-  useEffect(() => {
-    // No-op
-  }, []);
-
+export default function DashboardSidebar({ onLogout }: SidebarProps) {
   const tabs = [
     { id: 'dashboard', label: 'Client Dashboard', path: '/dashboard', icon: Activity },
     { id: 'funding', label: 'Funding Operations', path: '/dashboard/funding', icon: CreditCard },
-    { id: 'wire', label: 'Wire Instructions', path: '/dashboard/wire', icon: DollarSign },
+    { id: 'wallet', label: 'Wallet', path: '/dashboard/wallet', icon: Wallet },
     { id: 'support', label: 'Support Desk', path: '/dashboard/support', icon: MessageSquare },
-    { id: 'settings', label: 'Access Settings', path: '/dashboard/settings', icon: Sliders }
+    { id: 'settings', label: 'Access Settings', path: '/dashboard/settings', icon: Sliders },
   ];
 
   return (
     <aside className="w-full lg:w-68 h-full bg-white text-slate-800 flex flex-col justify-between shrink-0 font-sans z-30 overflow-y-auto border-r border-slate-200">
-      {/* Sidebar Brand Header */}
       <div className="hidden lg:flex bg-[#A81C24] px-5 h-[60px] items-center gap-2.5 shadow-md shrink-0 select-none border-r border-red-900/50">
         <YieldMaxLogo className="h-8 w-8 shrink-0 drop-shadow-[0_2px_8px_rgba(239,68,68,0.35)]" />
         <div className="min-w-0">
@@ -47,9 +32,7 @@ export default function DashboardSidebar({
         </div>
       </div>
 
-      {/* Top Section */}
       <div className="flex flex-col flex-1 w-full">
-        {/* Navigation list */}
         <nav className="p-4 flex-1 flex flex-col gap-1.5 pt-6 relative">
           <div className="px-3 mb-2">
             <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-slate-500 block">
