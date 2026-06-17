@@ -263,10 +263,16 @@ export default function DashboardContent(props: DashboardContentProps) {
   const primaryIsLoss = !showPrimaryAsAllocation && positionView.surfacedYield < 0;
   const autoDays = autoTradePlan?.days ?? [];
   const todayIso = new Date().toISOString().slice(0, 10);
-  const autoCompleted = autoDays.filter((d) => d.date <= todayIso);
-  const autoPending = autoDays.filter((d) => d.date > todayIso);
-  const autoRealized = autoCompleted.reduce((sum, d) => sum + d.projectedProfit, 0);
-  const autoUpcoming = autoPending.slice(0, 5);
+  // Only reveal up to and including today — never future days or future profit.
+  const autoElapsed = autoDays.filter((d) => d.date <= todayIso);
+  const autoTodayEntry = autoDays.find((d) => d.date === todayIso) ?? null;
+  const autoDayNumber = autoTodayEntry ? autoTodayEntry.day : Math.min(autoElapsed.length, autoDays.length);
+  const autoRealized = autoElapsed.reduce((sum, d) => sum + d.projectedProfit, 0);
+  const autoTargetProfit = autoTradePlan?.targetProfit ?? 0;
+  const autoProgressPct = autoTargetProfit > 0
+    ? Math.min(100, Math.max(0, (autoRealized / autoTargetProfit) * 100))
+    : 0;
+  const autoCycleComplete = autoDays.length > 0 && autoElapsed.length >= autoDays.length;
 
   React.useEffect(() => {
     setAutoTradeEnabled(autoTradePlan?.enabled ?? false);
@@ -454,51 +460,77 @@ export default function DashboardContent(props: DashboardContentProps) {
           </details>
 
           {autoTradePlan?.enabled && (
-            <div className="bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] p-5 md:p-7 border border-slate-100">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-base sm:text-lg tracking-tight">AutoTrade 30-Day Progress</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Daily strategy allocation toward {autoTradePlan.targetMultiplier.toFixed(2)}x target.
-                  </p>
+            <div className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.45)] overflow-hidden text-white">
+              <div className="px-5 md:px-7 pt-5 md:pt-6 pb-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 animate-ping" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                  </span>
+                  <div>
+                    <h3 className="font-extrabold text-sm sm:text-base tracking-tight leading-none">AutoTrade Active</h3>
+                    <p className="text-[10px] text-slate-400 mt-1 font-medium">Managed 30-day strategy cycle</p>
+                  </div>
                 </div>
-                <span className="text-[10px] px-2 py-1 rounded-lg font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Day {autoCompleted.length}/30
+                <span className="text-[10px] px-2.5 py-1 rounded-full font-mono font-bold bg-white/10 text-slate-200 border border-white/10">
+                  Day {autoDayNumber} / 30
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-                <div className="bg-slate-50 rounded-xl border border-slate-200 p-3">
-                  <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">Amount</span>
-                  <span className="text-lg font-black text-slate-900 font-mono">${fmt(autoTradePlan.amount)}</span>
-                </div>
-                <div className="bg-slate-50 rounded-xl border border-slate-200 p-3">
-                  <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">Realized (so far)</span>
-                  <span className="text-lg font-black text-emerald-600 font-mono">${fmt(autoRealized)}</span>
-                </div>
-                <div className="bg-slate-50 rounded-xl border border-slate-200 p-3">
-                  <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block">Target Profit (30d)</span>
-                  <span className="text-lg font-black text-slate-900 font-mono">${fmt(autoTradePlan.targetProfit)}</span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                {autoUpcoming.length > 0 ? (
-                  autoUpcoming.map((day) => (
-                    <div key={day.day} className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                      <div>
-                        <span className="text-[11px] font-bold text-slate-800">Day {day.day} · {day.date}</span>
-                        <p className="text-[10px] text-slate-500">Trade allocation ${fmt(day.tradeNotional)}</p>
-                      </div>
-                      <span className="text-[11px] font-mono font-black text-emerald-700">+${fmt(day.projectedProfit)}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                    30-day schedule complete. Save a new AutoTrade cycle anytime.
+              {autoCycleComplete ? (
+                <div className="px-5 md:px-7 pb-6">
+                  <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-5 text-center">
+                    <p className="text-sm font-bold text-emerald-300">Cycle complete</p>
+                    <p className="text-[11px] text-slate-400 mt-1">Your 30-day AutoTrade cycle has finished. Start a new cycle anytime from the trade desk.</p>
                   </div>
-                )}
-              </div>
+                </div>
+              ) : (
+                <>
+                  {/* Today's result — the only daily figure revealed */}
+                  <div className="px-5 md:px-7">
+                    <div className="rounded-2xl bg-white/[0.06] border border-white/10 px-4 py-4 backdrop-blur-sm">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="text-[9px] uppercase tracking-[0.15em] text-slate-400 font-bold block">Today&apos;s AI gain</span>
+                          <span className="text-2xl sm:text-3xl font-black font-mono text-emerald-400 mt-1.5 block leading-none">
+                            +${fmt(autoTodayEntry ? autoTodayEntry.projectedProfit : 0)}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[9px] uppercase tracking-[0.15em] text-slate-400 font-bold block">Today&apos;s volume</span>
+                          <span className="text-sm font-bold font-mono text-slate-200 mt-1.5 block">
+                            ${fmt(autoTodayEntry ? autoTodayEntry.tradeNotional : 0)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Cumulative progress bar */}
+                  <div className="px-5 md:px-7 pt-4">
+                    <div className="flex items-center justify-between text-[11px] mb-2">
+                      <span className="text-slate-400 font-medium">Cumulative gain</span>
+                      <span className="font-mono font-black text-white">${fmt(autoRealized)}</span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-300 transition-all duration-700"
+                        style={{ width: `${autoProgressPct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 mt-1.5 font-mono">
+                      <span>{autoProgressPct.toFixed(0)}% of cycle target</span>
+                      <span>Principal ${fmt(autoTradePlan.amount)}</span>
+                    </div>
+                  </div>
+
+                  <div className="px-5 md:px-7 pb-6 pt-4">
+                    <p className="text-[10px] text-slate-500 leading-relaxed">
+                      Daily allocations are managed automatically. Tomorrow&apos;s result unlocks at the next trading session.
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
