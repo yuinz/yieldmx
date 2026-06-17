@@ -1,5 +1,5 @@
 /**
- * Serves /api/* Vercel handlers during `vite` dev via the single catch-all router.
+ * Serves /api/* Vercel handlers during `vite` dev.
  */
 import type { Plugin, ViteDevServer } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -9,6 +9,18 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
+
+const API_ROUTES: Record<string, string> = {
+  '/api/contact-ticket': 'lib/handlers/contact-ticket.ts',
+  '/api/create-invoice': 'lib/handlers/create-invoice.ts',
+  '/api/execute-trade': 'lib/handlers/execute-trade.ts',
+  '/api/notify-telegram': 'lib/handlers/notify-telegram.ts',
+  '/api/save-autotrade': 'lib/handlers/save-autotrade.ts',
+  '/api/submit-funding': 'lib/handlers/submit-funding.ts',
+  '/api/sync-autotrade': 'lib/handlers/sync-autotrade.ts',
+  '/api/telegram-webhook': 'lib/handlers/telegram-webhook.ts',
+  '/api/webhook': 'lib/handlers/webhook.ts',
+};
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -59,27 +71,23 @@ async function handleApiRequest(
     return false;
   }
 
-  const route = pathname.slice('/api/'.length).replace(/^\/+|\/+$/g, '');
-  if (!route) {
+  const rel = API_ROUTES[pathname];
+  if (!rel) {
     res.statusCode = 404;
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ error: 'Unknown API route' }));
+    res.end(JSON.stringify({ error: `Unknown API route: ${pathname}` }));
     return true;
   }
 
   try {
-    const abs = path.resolve(process.cwd(), 'api/[...path].ts');
+    const abs = path.resolve(process.cwd(), rel);
     const mod = await server.ssrLoadModule(abs);
     const handler = mod.default as (req: VercelRequest, res: VercelResponse) => Promise<void>;
 
     const rawBody = await readBody(req);
     let body: unknown = {};
     if (rawBody) {
-      try {
-        body = JSON.parse(rawBody);
-      } catch {
-        body = rawBody;
-      }
+      try { body = JSON.parse(rawBody); } catch { body = rawBody; }
     }
 
     const url = new URL(req.url || '/', 'http://localhost');
@@ -87,10 +95,7 @@ async function handleApiRequest(
       method: req.method,
       headers: req.headers,
       body,
-      query: {
-        path: route,
-        ...Object.fromEntries(url.searchParams.entries()),
-      },
+      query: Object.fromEntries(url.searchParams.entries()),
     } as unknown as VercelRequest;
 
     await handler(vercelReq, createVercelResponse(res));
@@ -113,9 +118,7 @@ export function vercelApiDev(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const pathname = (req.url || '').split('?')[0];
         const handled = await handleApiRequest(req, res, pathname, server);
-        if (!handled) {
-          next();
-        }
+        if (!handled) next();
       });
     },
   };
