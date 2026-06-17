@@ -281,6 +281,76 @@ export default function App() {
     }
   }, [pathname, firebaseUser, authLoading, navigate]);
 
+  // ─── SEO metadata (route-aware, SPA-safe) ───────────────────────────────
+  useEffect(() => {
+    const siteUrl = 'https://tslatrade.co.uk';
+
+    let title = 'YieldMax FX | Fractional TSLA Trading Platform';
+    let description =
+      'YieldMax FX offers fractional TSLA exposure, secure funding rails, and live portfolio tracking in one streamlined client hub.';
+    let canonicalPath = pathname === '/' ? '/landing' : pathname;
+    let robots = 'index, follow, max-image-preview:large';
+
+    if (currentPage === 'landing') {
+      canonicalPath = '/landing';
+      if (landingActivePage === 'about') {
+        title = 'About YieldMax FX | Fractional TSLA Infrastructure';
+        description =
+          'Learn how YieldMax FX handles fractional TSLA allocations, custody-aligned infrastructure, and secure account operations.';
+      } else if (landingActivePage === 'contact') {
+        title = 'Contact YieldMax FX | Support & Funding Help Desk';
+        description =
+          'Contact YieldMax FX support for funding operations, account onboarding, and platform assistance.';
+      } else {
+        title = 'YieldMax FX | Fractional TSLA Trading & Yield Allocation';
+        description =
+          'Access fractional TSLA trading, live quote tracking, and secure client funding workflows through YieldMax FX.';
+      }
+    } else if (currentPage === 'login') {
+      title = 'Client Login | YieldMax FX';
+      description = 'Sign in to your YieldMax FX account to access portfolio, funding, and support tools.';
+      canonicalPath = '/login';
+    } else if (currentPage === 'onboarding') {
+      title = 'Open an Account | YieldMax FX Onboarding';
+      description = 'Create your YieldMax FX account and complete secure onboarding in a few minutes.';
+      canonicalPath = '/onboarding';
+    } else if (currentPage === 'dashboard' || currentPage === 'admin') {
+      title = 'YieldMax FX';
+      description = 'YieldMax FX secure client platform.';
+      robots = 'noindex, nofollow';
+    }
+
+    document.title = title;
+
+    const upsertMeta = (selector: string, attrs: Record<string, string>) => {
+      let el = document.head.querySelector(selector) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        document.head.appendChild(el);
+      }
+      Object.entries(attrs).forEach(([key, value]) => el!.setAttribute(key, value));
+    };
+
+    const absoluteUrl = `${siteUrl}${canonicalPath}`;
+
+    upsertMeta('meta[name="description"]', { name: 'description', content: description });
+    upsertMeta('meta[name="robots"]', { name: 'robots', content: robots });
+    upsertMeta('meta[property="og:title"]', { property: 'og:title', content: title });
+    upsertMeta('meta[property="og:description"]', { property: 'og:description', content: description });
+    upsertMeta('meta[property="og:url"]', { property: 'og:url', content: absoluteUrl });
+    upsertMeta('meta[name="twitter:title"]', { name: 'twitter:title', content: title });
+    upsertMeta('meta[name="twitter:description"]', { name: 'twitter:description', content: description });
+    upsertMeta('meta[name="twitter:url"]', { name: 'twitter:url', content: absoluteUrl });
+
+    let canonical = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.href = absoluteUrl;
+  }, [currentPage, landingActivePage, pathname]);
+
   const goTo = (path: string) => navigate(path);
   const goDashboardTab = (tab: typeof sidebarActiveTab) => {
     const sub =
@@ -759,7 +829,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Busy Framer-Motion Carousel Section */}
+              {/* Busy Framer-Motion  Section */}
               <div className="max-w-7xl mx-auto w-full px-4 md:px-8 py-12 animate-fade-in">
                 <div className="text-center space-y-3 mb-8 select-none">
                   <h2 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight uppercase font-sans">
