@@ -1,13 +1,13 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import contactTicket from './handlers/contact-ticket';
-import createInvoice from './handlers/create-invoice';
-import executeTrade from './handlers/execute-trade';
-import notifyTelegram from './handlers/notify-telegram';
-import saveAutotrade from './handlers/save-autotrade';
-import submitFunding from './handlers/submit-funding';
-import syncAutotrade from './handlers/sync-autotrade';
-import telegramWebhook from './handlers/telegram-webhook';
-import webhook from './handlers/webhook';
+import contactTicket from './_handlers/contact-ticket';
+import createInvoice from './_handlers/create-invoice';
+import executeTrade from './_handlers/execute-trade';
+import notifyTelegram from './_handlers/notify-telegram';
+import saveAutotrade from './_handlers/save-autotrade';
+import submitFunding from './_handlers/submit-funding';
+import syncAutotrade from './_handlers/sync-autotrade';
+import telegramWebhook from './_handlers/telegram-webhook';
+import webhook from './_handlers/webhook';
 
 type ApiHandler = (req: VercelRequest, res: VercelResponse) => unknown;
 
