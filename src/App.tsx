@@ -251,7 +251,11 @@ export default function App() {
     else if (val === 'login') navigate('/login');
     else if (val === 'admin') navigate('/admin');
     else if (val === 'dashboard') {
-      const sub = sidebarActiveTab === 'portfolio' ? '' : `/${sidebarActiveTab}`;
+      let sub = '';
+      if (sidebarActiveTab === 'funding') sub = '/funding';
+      else if (sidebarActiveTab === 'wallet') sub = '/wire';
+      else if (sidebarActiveTab === 'chat') sub = '/support';
+      else if (sidebarActiveTab === 'settings') sub = '/settings';
       navigate(`/dashboard${sub}`);
     }
   };
@@ -259,7 +263,12 @@ export default function App() {
   const setSidebarActiveTab = (val: typeof sidebarActiveTab) => {
     _setSidebarActiveTab(val);
     if (currentPage === 'dashboard') {
-      navigate(`/dashboard${val === 'portfolio' ? '' : `/${val}`}`);
+      let sub = '';
+      if (val === 'funding') sub = '/funding';
+      else if (val === 'wallet') sub = '/wire';
+      else if (val === 'chat') sub = '/support';
+      else if (val === 'settings') sub = '/settings';
+      navigate(`/dashboard${sub}`);
     }
   };
 
@@ -284,8 +293,17 @@ export default function App() {
     else if (path.startsWith('/dashboard')) {
       _setCurrentPage('dashboard');
       const sub = path.split('/')[2];
-      const valid = ['portfolio', 'funding', 'wallet', 'chat', 'settings'];
-      _setSidebarActiveTab((sub && valid.includes(sub) ? sub : 'portfolio') as typeof sidebarActiveTab);
+      if (sub === 'funding') {
+        _setSidebarActiveTab('funding');
+      } else if (sub === 'wire') {
+        _setSidebarActiveTab('wallet');
+      } else if (sub === 'support') {
+        _setSidebarActiveTab('chat');
+      } else if (sub === 'settings') {
+        _setSidebarActiveTab('settings');
+      } else {
+        _setSidebarActiveTab('portfolio');
+      }
     }
   }, [location.pathname, firebaseUser]);
 
