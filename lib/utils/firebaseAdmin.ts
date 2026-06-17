@@ -1,32 +1,22 @@
-import { initializeApp, getApps, cert, applicationDefault, getApp } from 'firebase-admin/app';
+import { initializeApp, getApps, cert, applicationDefault } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
 
+// firebase-applet-config.json is gitignored and not available in Vercel.
+// All server-side config comes from environment variables.
 if (!getApps().length) {
-  try {
-    let credential;
-    if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-      credential = cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT));
-    } else {
-      console.warn('FIREBASE_SERVICE_ACCOUNT not set in env. Falling back to application default credentials.');
-      credential = applicationDefault();
-    }
-
-    initializeApp({ credential });
-  } catch (error) {
-    console.error('Firebase admin initialization error', error);
+  let credential;
+  if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+    credential = cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT));
+  } else {
+    console.warn('[Firebase Admin] FIREBASE_SERVICE_ACCOUNT not set — falling back to application default credentials.');
+    credential = applicationDefault();
   }
+  initializeApp({ credential });
 }
 
-let adminDb: ReturnType<typeof getFirestore>;
-try {
-  const adminApp = getApps().length ? getApps()[0] : getApp();
-  const databaseId = firebaseConfig.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID;
-  adminDb = databaseId ? getFirestore(adminApp, databaseId) : getFirestore(adminApp);
-} catch (err) {
-  console.error('Firebase Admin: could not get Firestore instance. Check FIREBASE_SERVICE_ACCOUNT env var.', err);
-  // Re-throw so the handler returns 500 with a clear message instead of crashing at module load.
-  throw err;
-}
+const app = getApps()[0];
+const databaseId = process.env.FIRESTORE_DATABASE_ID;
 
-export { adminDb };
+export const adminDb = databaseId
+  ? getFirestore(app, databaseId)
+  : getFirestore(app);
