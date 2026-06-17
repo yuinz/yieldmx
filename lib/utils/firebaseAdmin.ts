@@ -18,9 +18,15 @@ if (!getApps().length) {
   }
 }
 
-const adminApp = getApps()[0] ?? getApp();
-const databaseId = firebaseConfig.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID;
+let adminDb: ReturnType<typeof getFirestore>;
+try {
+  const adminApp = getApps().length ? getApps()[0] : getApp();
+  const databaseId = firebaseConfig.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID;
+  adminDb = databaseId ? getFirestore(adminApp, databaseId) : getFirestore(adminApp);
+} catch (err) {
+  console.error('Firebase Admin: could not get Firestore instance. Check FIREBASE_SERVICE_ACCOUNT env var.', err);
+  // Re-throw so the handler returns 500 with a clear message instead of crashing at module load.
+  throw err;
+}
 
-export const adminDb = databaseId
-  ? getFirestore(adminApp, databaseId)
-  : getFirestore(adminApp);
+export { adminDb };
