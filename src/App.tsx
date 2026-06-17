@@ -27,6 +27,7 @@ import {
   subscribeYieldDisplayPolicy,
   updateUserProfile,
   updateUserWireBank,
+  saveAutoTradePlan,
   addWallet,
   deleteWallet,
   subscribeChatMessages,
@@ -44,6 +45,7 @@ import { getLiveCoinRates, DEFAULT_COIN_RATES } from './utils/coingecko';
 import { getLiveTslaQuote, DEFAULT_TSLA_QUOTE } from './utils/tsla';
 import { ADMIN_EMAIL } from './constants/admin';
 import { getPositionDisplayView, DEFAULT_YIELD_DISPLAY_POLICY, getLandingYieldPresentation } from './utils/positionDisplay';
+import { buildAutoTradePlan } from './utils/autotrade';
 
 const LANDING_IMAGES = {
   tradingTerminal: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=1200&q=80',
@@ -126,6 +128,7 @@ export default function App() {
   const [sidebarFundingAmt, setSidebarFundingAmt] = useState('500.00');
   const [selectedCoin, setSelectedCoin] = useState('BTC');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [autoTradeSaving, setAutoTradeSaving] = useState(false);
 
   // ── Post-submit funding confirmation (shown after deposit/withdrawal submitted) ──
   const [fundingConfirm, setFundingConfirm] = useState<{
@@ -601,6 +604,21 @@ export default function App() {
     if (!firebaseUser) return;
     await updateUserProfile(firebaseUser.uid, fields);
     setSuccessMessage('Profile updated.');
+  };
+
+  const handleSaveAutoTrade = async (enabled: boolean, amount: number) => {
+    if (!firebaseUser) return;
+    setAutoTradeSaving(true);
+    try {
+      const plan = buildAutoTradePlan(firebaseUser.uid, amount, enabled);
+      await saveAutoTradePlan(firebaseUser.uid, plan);
+      setSuccessMessage(enabled ? 'AutoTrade plan saved for the next 30 days.' : 'AutoTrade has been turned off.');
+    } catch (err) {
+      console.error('AutoTrade save failed', err);
+      setErrorMessage('Unable to save AutoTrade settings. Please try again.');
+    } finally {
+      setAutoTradeSaving(false);
+    }
   };
 
   const handleSaveUserWireBank = async () => {
@@ -1621,6 +1639,9 @@ export default function App() {
                     savedWallets={userData?.wallets ?? []}
                     onAddWallet={handleAddWallet}
                     onDeleteWallet={handleDeleteWallet}
+                    autoTradePlan={userData?.autotrade ?? null}
+                    onSaveAutoTrade={handleSaveAutoTrade}
+                    autoTradeSaving={autoTradeSaving}
                     fundingConfirm={fundingConfirm}
                     onDismissFundingConfirm={() => setFundingConfirm(null)}
                     firebaseUser={firebaseUser}

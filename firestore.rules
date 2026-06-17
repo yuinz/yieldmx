@@ -53,6 +53,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // AutoTrade plan — user-configured schedule and projections
+    match /users/{userId}/data/autotrade {
+      allow read, write: if isOwner(userId);
+    }
+
     // Transactions — create PENDING only; no client updates
     match /users/{userId}/transactions/{txId} {
       allow read: if isOwner(userId);

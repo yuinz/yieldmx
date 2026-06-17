@@ -62,3 +62,23 @@ export interface YieldDisplayPolicy {
   pauseTrading: boolean;
   triggerOnMarketDown: boolean;
 }
+
+export interface AutoTradeDay {
+  day: number;
+  date: string;
+  tradeNotional: number;
+  projectedProfit: number;
+  status: 'PENDING' | 'COMPLETED';
+}
+
+export interface AutoTradePlan {
+  enabled: boolean;
+  amount: number;
+  targetMultiplier: number;
+  targetProfit: number;
+  projectedFinalValue: number;
+  startDate: string;
+  endDate: string;
+  updatedAt: string;
+  days: AutoTradeDay[];
+}

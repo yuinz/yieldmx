@@ -20,7 +20,15 @@ import {
 } from 'firebase/firestore';
 import { initializeApp, getApps } from 'firebase/app';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { Account, Transaction, Wallet, UserWireBank, PlatformWire, YieldDisplayPolicy } from '../types';
+import type {
+  Account,
+  Transaction,
+  Wallet,
+  UserWireBank,
+  PlatformWire,
+  YieldDisplayPolicy,
+  AutoTradePlan,
+} from '../types';
 import { DEFAULT_YIELD_DISPLAY_POLICY, normalizeYieldDisplayPolicy } from './positionDisplay';
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
@@ -52,6 +60,7 @@ export interface UserData {
   portfolio: Portfolio;
   transactions: Transaction[];
   wallets: Wallet[];
+  autotrade: AutoTradePlan | null;
 }
 
 export interface SignupIdentity {
@@ -104,10 +113,11 @@ export function subscribeUserData(
   let portfolio: Portfolio | null = null;
   let transactions: Transaction[] = [];
   let wallets: Wallet[] = [];
+  let autotrade: AutoTradePlan | null = null;
 
   const emit = () => {
     if (account && portfolio) {
-      onChange({ account, portfolio, transactions, wallets });
+      onChange({ account, portfolio, transactions, wallets, autotrade });
     }
   };
 
@@ -138,11 +148,17 @@ export function subscribeUserData(
     emit();
   });
 
+  const unsubAutoTrade = onSnapshot(doc(db, 'users', uid, 'data', 'autotrade'), (snap) => {
+    autotrade = snap.exists() ? (snap.data() as AutoTradePlan) : null;
+    emit();
+  });
+
   return () => {
     unsubAccount();
     unsubPortfolio();
     unsubTx();
     unsubWallets();
+    unsubAutoTrade();
   };
 }
 
@@ -171,6 +187,10 @@ export async function updateUserProfile(
 
 export async function updateUserWireBank(uid: string, bank: UserWireBank): Promise<void> {
   await updateDoc(doc(db, 'users', uid, 'data', 'account'), { user_wire_bank: bank });
+}
+
+export async function saveAutoTradePlan(uid: string, plan: AutoTradePlan): Promise<void> {
+  await setDoc(doc(db, 'users', uid, 'data', 'autotrade'), plan, { merge: true });
 }
 
 export async function addWallet(uid: string, wallet: Omit<Wallet, 'id'>): Promise<string> {
