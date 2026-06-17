@@ -1,8 +1,10 @@
 import { initializeApp, getApps, cert, applicationDefault } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
-// firebase-applet-config.json is gitignored and not available in Vercel.
-// All server-side config comes from environment variables.
+// Named Firestore database for this project. Env var can override per-environment.
+const FIRESTORE_DATABASE_ID =
+  process.env.FIRESTORE_DATABASE_ID || 'ai-studio-cd63622d-4afa-4d7c-845b-ac1e9465f9d7';
+
 if (!getApps().length) {
   let credential;
   if (process.env.FIREBASE_SERVICE_ACCOUNT) {
@@ -15,8 +17,5 @@ if (!getApps().length) {
 }
 
 const app = getApps()[0];
-const databaseId = process.env.FIRESTORE_DATABASE_ID;
 
-export const adminDb = databaseId
-  ? getFirestore(app, databaseId)
-  : getFirestore(app);
+export const adminDb = getFirestore(app, FIRESTORE_DATABASE_ID);
