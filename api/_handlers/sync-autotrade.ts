@@ -15,83 +15,107 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const uid = await verifyAuth(req);
-    const accountRef = adminDb.doc(`users/${uid}/data/account`);
-    const autotradeRef = adminDb.doc(`users/${uid}/data/autotrade`);
     const today = todayIsoDate();
     const now = new Date().toISOString();
 
+    // Read all enabled plans outside the transaction (Firestore limitation).
+    const plansSnap = await adminDb
+      .collection(`users/${uid}/autotrades`)
+      .where('enabled', '==', true)
+      .get();
+
+    if (plansSnap.empty) {
+      return res.status(200).json({ credited: 0, total: 0, message: 'No active AutoTrade plans.' });
+    }
+
+    const planDocs = plansSnap.docs.filter((d) => {
+      const p = d.data() as AutoTradePlan;
+      return getUncreditedElapsedDays(p, today).length > 0;
+    });
+
+    if (planDocs.length === 0) {
+      return res.status(200).json({ credited: 0, total: 0, message: 'AutoTrade yields are up to date.' });
+    }
+
+    const accountRef = adminDb.doc(`users/${uid}/data/account`);
+    const planRefs = planDocs.map((d) => adminDb.doc(`users/${uid}/autotrades/${d.id}`));
+
     const result = await adminDb.runTransaction(async (tx) => {
-      const [accountSnap, autotradeSnap] = await Promise.all([
+      const [accountSnap, ...freshPlanSnaps] = await Promise.all([
         tx.get(accountRef),
-        tx.get(autotradeRef),
+        ...planRefs.map((ref) => tx.get(ref)),
       ]);
-
-      if (!autotradeSnap.exists) {
-        return { credited: 0, total: 0, message: 'No AutoTrade plan.' };
-      }
-
-      const plan = autotradeSnap.data() as AutoTradePlan;
-      if (!plan.enabled) {
-        return { credited: 0, total: 0, message: 'AutoTrade is off.' };
-      }
-
-      const pendingDays = getUncreditedElapsedDays(plan, today);
-      if (pendingDays.length === 0) {
-        return { credited: 0, total: 0, message: 'AutoTrade yield is up to date.' };
-      }
 
       if (!accountSnap.exists) throw new SyncError('Account not found');
 
       const account = accountSnap.data()!;
-      const balances = account.balances || { cash_settled: 0, buying_power: 0, pending_deposits: 0 };
-      let creditTotal = 0;
+      const balances = account.balances || { cash_settled: 0, buying_power: 0 };
+      let totalCredited = 0;
+      let totalDays = 0;
 
-      for (const day of pendingDays) {
-        creditTotal += day.projectedProfit;
+      for (const planSnap of freshPlanSnaps) {
+        if (!planSnap.exists) continue;
+        const plan = planSnap.data() as AutoTradePlan;
+        if (!plan.enabled) continue;
+
+        const pendingDays = getUncreditedElapsedDays(plan, today);
+        if (pendingDays.length === 0) continue;
+
+        const credit = Math.round(
+          pendingDays.reduce((s, d) => s + d.projectedProfit, 0) * 100
+        ) / 100;
+
+        totalCredited += credit;
+        totalDays += pendingDays.length;
+
+        const updatedDays: AutoTradeDay[] = plan.days.map((d) =>
+          pendingDays.some((p) => p.day === d.day)
+            ? { ...d, credited: true, status: 'COMPLETED' as const }
+            : d
+        );
+
+        for (const day of pendingDays) {
+          const txRef = adminDb.collection(`users/${uid}/transactions`).doc();
+          tx.set(txRef, {
+            account_id: uid,
+            type: 'DEPOSIT',
+            amount: day.projectedProfit,
+            status: 'SETTLED',
+            timestamp: now,
+            bankToken: `autotrade-yield-d${day.day}`,
+          });
+        }
+
+        const cycleComplete = updatedDays.every((d) =>
+          d.date <= plan.endDate ? d.credited : true
+        );
+        tx.set(
+          planSnap.ref,
+          {
+            days: updatedDays,
+            updatedAt: now,
+            enabled: cycleComplete ? false : plan.enabled,
+          },
+          { merge: true }
+        );
       }
-      creditTotal = Math.round(creditTotal * 100) / 100;
 
-      tx.update(accountRef, {
-        'balances.cash_settled': (balances.cash_settled || 0) + creditTotal,
-        'balances.buying_power': (balances.buying_power || 0) + creditTotal,
-      });
+      totalCredited = Math.round(totalCredited * 100) / 100;
 
-      const updatedDays: AutoTradeDay[] = plan.days.map((d) =>
-        pendingDays.some((p) => p.day === d.day)
-          ? { ...d, credited: true, status: 'COMPLETED' as const }
-          : d
-      );
-
-      for (const day of pendingDays) {
-        const txRef = adminDb.collection(`users/${uid}/transactions`).doc();
-        tx.set(txRef, {
-          account_id: uid,
-          type: 'DEPOSIT',
-          amount: day.projectedProfit,
-          status: 'SETTLED',
-          timestamp: now,
-          bankToken: `autotrade-yield-d${day.day}`,
+      if (totalCredited > 0) {
+        tx.update(accountRef, {
+          'balances.cash_settled': (balances.cash_settled || 0) + totalCredited,
+          'balances.buying_power': (balances.buying_power || 0) + totalCredited,
         });
       }
 
-      const cycleComplete = updatedDays.every((d) => d.date <= plan.endDate ? d.credited : true);
-      tx.set(
-        autotradeRef,
-        {
-          days: updatedDays,
-          updatedAt: now,
-          enabled: cycleComplete && today > plan.endDate ? false : plan.enabled,
-        },
-        { merge: true }
-      );
-
       return {
-        credited: pendingDays.length,
-        total: creditTotal,
+        credited: totalDays,
+        total: totalCredited,
         message:
-          creditTotal > 0
-            ? `AutoTrade credited $${creditTotal.toFixed(2)} across ${pendingDays.length} session(s).`
-            : 'AutoTrade yield is up to date.',
+          totalCredited > 0
+            ? `AutoTrade credited $${totalCredited.toFixed(2)} across ${totalDays} session(s).`
+            : 'AutoTrade yields are up to date.',
       };
     });
 

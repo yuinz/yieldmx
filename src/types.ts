@@ -73,6 +73,7 @@ export interface AutoTradeDay {
 }
 
 export interface AutoTradePlan {
+  id?: string;
   enabled: boolean;
   amount: number;
   targetMultiplier: number;

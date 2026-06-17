@@ -216,11 +216,14 @@ export default function App() {
 
   // Credit elapsed AutoTrade yield sessions into settled balance (server-authoritative).
   useEffect(() => {
-    if (!firebaseUser || !userData?.autotrade) return;
-    const plan = userData.autotrade;
-    if (!isActiveAutoTradeCycle(plan)) return;
+    if (!firebaseUser || !userData?.autotrades?.length) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const active = userData.autotrades.filter((p) => isActiveAutoTradeCycle(p));
+    if (active.length === 0) return;
 
-    const syncKey = `${plan.updatedAt}:${plan.days.filter((d) => d.date <= new Date().toISOString().slice(0, 10) && !d.credited).length}`;
+    const syncKey = active
+      .map((p) => `${p.id}:${p.days.filter((d) => d.date <= today && !d.credited).length}`)
+      .join('|');
     if (autoTradeSyncRef.current === syncKey) return;
     autoTradeSyncRef.current = syncKey;
 
@@ -228,7 +231,7 @@ export default function App() {
       console.warn('AutoTrade sync skipped:', err);
       autoTradeSyncRef.current = null;
     });
-  }, [firebaseUser, userData?.autotrade]);
+  }, [firebaseUser, userData?.autotrades]);
 
   // ─── Chat scroll ──────────────────────────────────────────────────────────
   useEffect(() => {
@@ -622,7 +625,7 @@ export default function App() {
     setSuccessMessage('Profile updated.');
   };
 
-  const handleSaveAutoTrade = async (enabled: boolean, amount: number) => {
+  const handleSaveAutoTrade = async (enabled: boolean, amount: number, planId?: string) => {
     if (!firebaseUser) return;
     setAutoTradeSaving(true);
     setErrorMessage(null);
@@ -631,6 +634,7 @@ export default function App() {
         enabled,
         amount,
         tslaPrice,
+        planId,
       });
       if (enabled) {
         await apiPost('/api/sync-autotrade', {}).catch(() => undefined);
@@ -1662,7 +1666,7 @@ export default function App() {
                     savedWallets={userData?.wallets ?? []}
                     onAddWallet={handleAddWallet}
                     onDeleteWallet={handleDeleteWallet}
-                    autoTradePlan={userData?.autotrade ?? null}
+                    autoTradePlans={userData?.autotrades ?? []}
                     onSaveAutoTrade={handleSaveAutoTrade}
                     autoTradeSaving={autoTradeSaving}
                     fundingConfirm={fundingConfirm}

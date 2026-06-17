@@ -53,8 +53,8 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // AutoTrade plan — server-managed after allocation; users read only
-    match /users/{userId}/data/autotrade {
+    // AutoTrade plans — subcollection, one doc per cycle; server-managed, users read only
+    match /users/{userId}/autotrades/{planId} {
       allow read: if isOwner(userId);
       allow write: if false;
     }

@@ -60,7 +60,7 @@ export interface UserData {
   portfolio: Portfolio;
   transactions: Transaction[];
   wallets: Wallet[];
-  autotrade: AutoTradePlan | null;
+  autotrades: AutoTradePlan[];
 }
 
 export interface SignupIdentity {
@@ -113,11 +113,11 @@ export function subscribeUserData(
   let portfolio: Portfolio | null = null;
   let transactions: Transaction[] = [];
   let wallets: Wallet[] = [];
-  let autotrade: AutoTradePlan | null = null;
+  let autotrades: AutoTradePlan[] = [];
 
   const emit = () => {
     if (account && portfolio) {
-      onChange({ account, portfolio, transactions, wallets, autotrade });
+      onChange({ account, portfolio, transactions, wallets, autotrades });
     }
   };
 
@@ -148,10 +148,13 @@ export function subscribeUserData(
     emit();
   });
 
-  const unsubAutoTrade = onSnapshot(doc(db, 'users', uid, 'data', 'autotrade'), (snap) => {
-    autotrade = snap.exists() ? (snap.data() as AutoTradePlan) : null;
-    emit();
-  });
+  const unsubAutoTrade = onSnapshot(
+    query(collection(db, 'users', uid, 'autotrades'), orderBy('updatedAt', 'desc')),
+    (snap) => {
+      autotrades = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AutoTradePlan, 'id'>) }));
+      emit();
+    }
+  );
 
   return () => {
     unsubAccount();

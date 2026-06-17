@@ -99,8 +99,8 @@ export interface DashboardContentProps {
   savedWallets?: { id: string; nickname: string; coin: string; address: string; timestamp: string }[];
   onAddWallet?: (nickname: string, coin: string, address: string) => void;
   onDeleteWallet?: (id: string) => void;
-  autoTradePlan?: AutoTradePlan | null;
-  onSaveAutoTrade?: (enabled: boolean, amount: number) => Promise<void> | void;
+  autoTradePlans?: AutoTradePlan[];
+  onSaveAutoTrade?: (enabled: boolean, amount: number, planId?: string) => Promise<void> | void;
   autoTradeSaving?: boolean;
   fundingConfirm?: {
     type: 'DEPOSIT' | 'WITHDRAWAL';
@@ -172,7 +172,7 @@ export default function DashboardContent(props: DashboardContentProps) {
     savedWallets,
     onAddWallet,
     onDeleteWallet,
-    autoTradePlan,
+    autoTradePlans = [],
     onSaveAutoTrade,
     autoTradeSaving = false,
     fundingConfirm,
@@ -200,8 +200,7 @@ export default function DashboardContent(props: DashboardContentProps) {
   const [profileForm, setProfileForm] = useState({ name: '', phone: '', address: '', taxId: '' });
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
   const [tradeDeskMode, setTradeDeskMode] = useState<'BUY' | 'AUTOTRADE'>('BUY');
-  const [autoTradeEnabled, setAutoTradeEnabled] = useState<boolean>(autoTradePlan?.enabled ?? false);
-  const [autoTradeAmount, setAutoTradeAmount] = useState<string>(String(autoTradePlan?.amount ?? 5000));
+  const [autoTradeAmount, setAutoTradeAmount] = useState<string>('500');
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -268,33 +267,39 @@ export default function DashboardContent(props: DashboardContentProps) {
     : positionView.surfacedYieldPercent;
   const primaryIsLoss = !showPrimaryAsAllocation && positionView.surfacedYield < 0;
   const buyingPower = act?.balances?.buying_power ?? 0;
-  const autoDays = autoTradePlan?.days ?? [];
   const todayIso = todayIsoDate();
-  const autoElapsed = autoDays.filter((d) => d.date <= todayIso);
-  const autoTodayEntry = getAutoTradeTodayEntry(autoTradePlan, todayIso);
-  const autoDayNumber = autoTodayEntry ? autoTodayEntry.day : Math.min(autoElapsed.length, autoDays.length);
-  // Use only actually-credited amounts for display so the UI matches the real balance.
-  const autoRealized = getAutoTradeRealized(autoTradePlan, todayIso);
-  const autoTargetProfit = autoTradePlan?.targetProfit ?? 0;
-  const autoProgressPct = autoTargetProfit > 0
-    ? Math.min(100, Math.max(0, (autoRealized / autoTargetProfit) * 100))
-    : 0;
-  const autoCycleComplete = autoDays.length > 0 && autoElapsed.length >= autoDays.length;
-  const autoTradeActive = isActiveAutoTradeCycle(autoTradePlan);
+  const anyAutoTradeActive = autoTradePlans.some((p) => isActiveAutoTradeCycle(p));
+
+  // Per-plan view objects for the portfolio progress section.
+  const activePlanViews = useMemo(() => {
+    return autoTradePlans
+      .filter((p) => isActiveAutoTradeCycle(p))
+      .map((p) => {
+        const todayEntry = getAutoTradeTodayEntry(p, todayIso);
+        const elapsed = (p.days ?? []).filter((d) => d.date <= todayIso);
+        const dayNumber = todayEntry ? todayEntry.day : Math.min(elapsed.length, (p.days ?? []).length);
+        const realized = getAutoTradeRealized(p, todayIso);
+        const targetProfit = p.targetProfit ?? 0;
+        const progressPct = targetProfit > 0 ? Math.min(100, Math.max(0, (realized / targetProfit) * 100)) : 0;
+        const cycleComplete = (p.days ?? []).length > 0 && elapsed.length >= (p.days ?? []).length;
+        return { plan: p, todayEntry, dayNumber, realized, progressPct, cycleComplete };
+      });
+  }, [autoTradePlans, todayIso]);
+
   const parsedAutoAmount = parseFloat(autoTradeAmount);
-  const autoAmountExceedsBalance =
-    autoTradeEnabled &&
-    Number.isFinite(parsedAutoAmount) &&
-    parsedAutoAmount > buyingPower;
+  const autoAmountExceedsBalance = Number.isFinite(parsedAutoAmount) && parsedAutoAmount > buyingPower;
 
   React.useEffect(() => {
-    setAutoTradeEnabled(autoTradePlan?.enabled ?? false);
-    if (autoTradePlan?.amount) {
-      setAutoTradeAmount(String(autoTradePlan.amount));
-    } else if (buyingPower >= 100) {
-      setAutoTradeAmount(String(Math.min(5000, Math.floor(buyingPower / 10) * 10)));
+    if (buyingPower >= 100) {
+      setAutoTradeAmount((prev) => {
+        const p = parseFloat(prev);
+        if (!Number.isFinite(p) || p > buyingPower) {
+          return String(Math.min(5000, Math.floor(buyingPower / 10) * 10));
+        }
+        return prev;
+      });
     }
-  }, [autoTradePlan?.enabled, autoTradePlan?.amount, buyingPower]);
+  }, [buyingPower]);
 
   return (
     <div className="w-full">
@@ -476,8 +481,8 @@ export default function DashboardContent(props: DashboardContentProps) {
             </div>
           </details>
 
-          {autoTradeActive && (
-            <div className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.45)] overflow-hidden text-white">
+          {activePlanViews.map(({ plan, todayEntry, dayNumber, realized, progressPct, cycleComplete }) => (
+            <div key={plan.id} className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.45)] overflow-hidden text-white">
               <div className="px-5 md:px-7 pt-5 md:pt-6 pb-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <span className="relative flex h-2.5 w-2.5">
@@ -487,16 +492,27 @@ export default function DashboardContent(props: DashboardContentProps) {
                   <div>
                     <h3 className="font-extrabold text-sm sm:text-base tracking-tight leading-none">AutoTrade Active</h3>
                     <p className="text-[10px] text-slate-400 mt-1 font-medium">
-                      Managed 30-day strategy · {autoTradePlan!.targetMultiplier.toFixed(2)}x target
+                      ${fmt(plan.amount)} · {plan.targetMultiplier.toFixed(2)}x target
                     </p>
                   </div>
                 </div>
-                <span className="text-[10px] px-2.5 py-1 rounded-full font-mono font-bold bg-white/10 text-slate-200 border border-white/10">
-                  Day {autoDayNumber} / 30
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] px-2.5 py-1 rounded-full font-mono font-bold bg-white/10 text-slate-200 border border-white/10">
+                    Day {dayNumber} / 30
+                  </span>
+                  <button
+                    type="button"
+                    disabled={autoTradeSaving}
+                    onClick={() => onSaveAutoTrade?.(false, 0, plan.id)}
+                    className="text-[10px] px-2.5 py-1 rounded-full font-bold bg-white/5 text-slate-400 border border-white/10 hover:bg-rose-500/20 hover:text-rose-300 hover:border-rose-500/30 transition-colors cursor-pointer disabled:opacity-40"
+                    title="End this cycle"
+                  >
+                    End
+                  </button>
+                </div>
               </div>
 
-              {autoCycleComplete ? (
+              {cycleComplete ? (
                 <div className="px-5 md:px-7 pb-6">
                   <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-5 text-center">
                     <p className="text-sm font-bold text-emerald-300">Cycle complete</p>
@@ -513,13 +529,13 @@ export default function DashboardContent(props: DashboardContentProps) {
                         <div>
                           <span className="text-[9px] uppercase tracking-[0.15em] text-slate-400 font-bold block">Today&apos;s AI gain</span>
                           <span className="text-2xl sm:text-3xl font-black font-mono text-emerald-400 mt-1.5 block leading-none">
-                            +${fmt(autoTodayEntry ? autoTodayEntry.projectedProfit : 0)}
+                            +${fmt(todayEntry ? todayEntry.projectedProfit : 0)}
                           </span>
                         </div>
                         <div className="text-right">
                           <span className="text-[9px] uppercase tracking-[0.15em] text-slate-400 font-bold block">Today&apos;s volume</span>
                           <span className="text-sm font-bold font-mono text-slate-200 mt-1.5 block">
-                            ${fmt(autoTodayEntry ? autoTodayEntry.tradeNotional : 0)}
+                            ${fmt(todayEntry ? todayEntry.tradeNotional : 0)}
                           </span>
                         </div>
                       </div>
@@ -529,17 +545,17 @@ export default function DashboardContent(props: DashboardContentProps) {
                   <div className="px-5 md:px-7 pt-4">
                     <div className="flex items-center justify-between text-[11px] mb-2">
                       <span className="text-slate-400 font-medium">Cumulative gain</span>
-                      <span className="font-mono font-black text-white">${fmt(autoRealized)}</span>
+                      <span className="font-mono font-black text-white">${fmt(realized)}</span>
                     </div>
                     <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
                       <div
                         className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-300 transition-all duration-700"
-                        style={{ width: `${autoProgressPct}%` }}
+                        style={{ width: `${progressPct}%` }}
                       />
                     </div>
                     <div className="flex items-center justify-between text-[10px] text-slate-500 mt-1.5 font-mono">
-                      <span>{autoProgressPct.toFixed(0)}% of cycle target</span>
-                      <span>Principal ${fmt(autoTradePlan!.amount)}</span>
+                      <span>{progressPct.toFixed(0)}% of cycle target</span>
+                      <span>Principal ${fmt(plan.amount)}</span>
                     </div>
                   </div>
 
@@ -551,7 +567,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                 </>
               )}
             </div>
-          )}
+          ))}
 
           {/* 2. Live NASDAQ TSLA Stock Chart Card - SECOND */}
           <div className="bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] p-5 md:p-7 select-none overflow-hidden">
@@ -590,7 +606,7 @@ export default function DashboardContent(props: DashboardContentProps) {
             </div>
           </div>          {/* 3. Buy & Sell Action Section (Order Desk) */}
           <div className="relative bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden" id="order-desk-sidebar">
-            {positionView.pauseTrading && tradeDeskMode === 'BUY' && (
+            {positionView.pauseTrading && (tradeDeskMode === 'BUY') && (
               <div className="absolute inset-0 z-10 bg-white/75 backdrop-blur-[2px] flex items-center justify-center p-6">
                 <div className="text-center max-w-xs">
                   <p className="text-xs font-semibold text-slate-700">Execution aligns with the next favorable window</p>
@@ -679,7 +695,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                   </div>
                 </div>
 
-                {activeExecuteTab === 'SELL' && autoTradeActive && (
+                {activeExecuteTab === 'SELL' && anyAutoTradeActive && (
                   <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-3">
                     <span className="text-amber-500 mt-px shrink-0">⚠</span>
                     <p className="text-[11px] text-amber-800 leading-snug font-medium">
@@ -746,31 +762,22 @@ export default function DashboardContent(props: DashboardContentProps) {
               </div>
             ) : (
               <div className="p-5 md:p-7 space-y-5 font-sans">
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <h4 className="text-sm font-extrabold text-slate-900">AutoTrade control</h4>
-                      <p className="text-[11px] text-slate-500 mt-1">
-                        Executes a 30-day target cycle with daily strategy allocations.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setAutoTradeEnabled((v) => !v)}
-                      className={`relative inline-flex h-7 w-13 items-center rounded-full transition-colors ${autoTradeEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}
-                      aria-label="Toggle AutoTrade"
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${autoTradeEnabled ? 'translate-x-7' : 'translate-x-1'}`}
-                      />
-                    </button>
-                  </div>
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-900">New AutoTrade Cycle</h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Each cycle runs 30 days independently. You can have multiple cycles running simultaneously.
+                  </p>
+                  {anyAutoTradeActive && (
+                    <p className="text-[11px] text-emerald-700 font-semibold mt-1.5">
+                      {activePlanViews.length} active cycle{activePlanViews.length !== 1 ? 's' : ''} running — you can add more.
+                    </p>
+                  )}
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider">
-                      AutoTrade amount (USD)
+                      Cycle amount (USD)
                     </label>
                     <span className="text-[10px] text-slate-500 font-mono">
                       Avail: <strong className="text-slate-900">${fmt(buyingPower)}</strong>
@@ -788,16 +795,11 @@ export default function DashboardContent(props: DashboardContentProps) {
                         ? 'border-rose-300 focus:border-rose-500'
                         : 'border-slate-200 focus:border-[#A81C24]'
                     }`}
-                    placeholder="5000"
+                    placeholder="500"
                   />
                   {autoAmountExceedsBalance && (
                     <p className="text-[11px] text-rose-600 mt-2 font-medium">
                       Amount exceeds available buying power (${fmt(buyingPower)}).
-                    </p>
-                  )}
-                  {autoTradeActive && autoTradeEnabled && (
-                    <p className="text-[11px] text-amber-700 mt-2 font-medium">
-                      A cycle is already running. Turn AutoTrade off or wait for it to finish before changing the amount.
                     </p>
                   )}
                   {buyingPower < 100 && (
@@ -807,48 +809,24 @@ export default function DashboardContent(props: DashboardContentProps) {
                   )}
                 </div>
 
-                {autoTradePlan && (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px]">
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                      <span className="block text-slate-500 font-semibold">Cycle Target</span>
-                      <span className="font-mono font-black text-slate-900">{autoTradePlan.targetMultiplier.toFixed(2)}x</span>
-                    </div>
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                      <span className="block text-slate-500 font-semibold">Projected Profit</span>
-                      <span className="font-mono font-black text-emerald-700">${fmt(autoTradePlan.targetProfit)}</span>
-                    </div>
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                      <span className="block text-slate-500 font-semibold">Window</span>
-                      <span className="font-mono font-black text-slate-900">30 Days</span>
-                    </div>
-                  </div>
-                )}
-
                 <button
                   type="button"
-                  disabled={
-                    autoTradeSaving ||
-                    (autoTradeEnabled && (buyingPower < 100 || autoAmountExceedsBalance || autoTradeActive))
-                  }
+                  disabled={autoTradeSaving || buyingPower < 100 || autoAmountExceedsBalance}
                   onClick={() => {
                     const parsed = parseFloat(autoTradeAmount);
                     if (!Number.isFinite(parsed) || parsed < 100) {
                       setErrorMessage('AutoTrade amount must be at least $100.');
                       return;
                     }
-                    if (autoTradeEnabled && parsed > buyingPower) {
+                    if (parsed > buyingPower) {
                       setErrorMessage(`Insufficient buying power. Available: $${fmt(buyingPower)}`);
                       return;
                     }
-                    if (autoTradeEnabled && autoTradeActive) {
-                      setErrorMessage('Your current AutoTrade cycle is still active.');
-                      return;
-                    }
-                    onSaveAutoTrade?.(autoTradeEnabled, parsed);
+                    onSaveAutoTrade?.(true, parsed);
                   }}
                   className="w-full py-3.5 bg-slate-900 hover:bg-black text-white font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer disabled:opacity-60"
                 >
-                  {autoTradeSaving ? 'Saving...' : 'Save AutoTrade'}
+                  {autoTradeSaving ? 'Starting...' : 'Start New Cycle'}
                 </button>
               </div>
             )}
