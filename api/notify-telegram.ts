@@ -1,1 +1,2 @@
-export { default } from './_handlers/notify-telegram';
+import handler from './handlers/notify-telegram.js';
+export default handler;

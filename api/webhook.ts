@@ -1,1 +1,2 @@
-export { default } from './_handlers/webhook';
+import handler from './handlers/webhook.js';
+export default handler;

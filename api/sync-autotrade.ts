@@ -1,1 +1,2 @@
-export { default } from './_handlers/sync-autotrade';
+import handler from './handlers/sync-autotrade.js';
+export default handler;

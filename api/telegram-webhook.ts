@@ -1,1 +1,2 @@
-export { default } from './_handlers/telegram-webhook';
+import handler from './handlers/telegram-webhook.js';
+export default handler;

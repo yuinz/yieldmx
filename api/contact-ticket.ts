@@ -1,1 +1,2 @@
-export { default } from './_handlers/contact-ticket';
+import handler from './handlers/contact-ticket.js';
+export default handler;

@@ -1,1 +1,2 @@
-export { default } from './_handlers/execute-trade';
+import handler from './handlers/execute-trade.js';
+export default handler;

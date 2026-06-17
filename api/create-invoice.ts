@@ -1,1 +1,2 @@
-export { default } from './_handlers/create-invoice';
+import handler from './handlers/create-invoice.js';
+export default handler;

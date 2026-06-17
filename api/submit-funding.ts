@@ -1,1 +1,2 @@
-export { default } from './_handlers/submit-funding';
+import handler from './handlers/submit-funding.js';
+export default handler;

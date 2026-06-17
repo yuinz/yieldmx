@@ -1,4 +1,4 @@
-import { adminDb } from './firebaseAdmin';
+import { adminDb } from './firebaseAdmin.js';
 
 export async function sendTelegramAdmin(message: string, base64Photo?: string): Promise<void> {
   const snap = await adminDb.doc('settings/telegram').get();
