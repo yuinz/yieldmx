@@ -25,17 +25,17 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../utils/db';
 import { sendTelegramNotification } from '../utils/telegram';
 
+import { User } from 'firebase/auth';
+
 interface AdminPortalProps {
+  firebaseUser?: User | null;
   onBack: () => void;
 }
 
-export default function AdminPortal({ onBack }: AdminPortalProps) {
-  // Authentication state (simple session passcode check)
-  const [passcode, setPasscode] = useState('');
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    return sessionStorage.getItem('yieldmax_admin_auth') === 'true';
-  });
-  const [loginError, setLoginError] = useState('');
+export default function AdminPortal({ firebaseUser, onBack }: AdminPortalProps) {
+  // Authentication state (strict email verification)
+  const isAdminEmail = firebaseUser?.email === 'dwightsyeve49@gmail.com';
+  const isAuthenticated = isAdminEmail;
 
   // Dashboard sections
   const [activeSection, setActiveSection] = useState<'requests' | 'settings'>('requests');
@@ -63,22 +63,9 @@ export default function AdminPortal({ onBack }: AdminPortalProps) {
     }
   }, [toastMessage]);
 
-  // Auth handler
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (passcode.trim() === 'yieldmaxadmin') {
-      setIsAuthenticated(true);
-      sessionStorage.setItem('yieldmax_admin_auth', 'true');
-      setLoginError('');
-    } else {
-      setLoginError('Invalid Administrator Access Passcode.');
-    }
-  };
-
   // Logout handler
   const handleLogout = () => {
-    setIsAuthenticated(false);
-    sessionStorage.removeItem('yieldmax_admin_auth');
+    onBack();
   };
 
   // Subscribe to pending requests
@@ -201,42 +188,22 @@ export default function AdminPortal({ onBack }: AdminPortalProps) {
           <ArrowLeft className="h-3.5 w-3.5" /> Back to App
         </button>
 
-        <div className="max-w-sm w-full bg-slate-800/80 border border-slate-700/60 rounded-3xl p-6 md:p-8 space-y-6 shadow-2xl backdrop-blur-md font-sans">
+        <div className="max-w-sm w-full bg-slate-800/80 border border-slate-700/60 rounded-3xl p-6 md:p-8 space-y-6 shadow-2xl backdrop-blur-md font-sans text-center">
           <div className="text-center space-y-2 select-none">
-            <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center shadow-lg mx-auto">
-              <TrendingUp className="h-6 w-6 text-white" strokeWidth={3} />
+            <div className="h-12 w-12 rounded-2xl bg-rose-500/20 flex items-center justify-center shadow-lg mx-auto">
+              <Lock className="h-6 w-6 text-rose-500" strokeWidth={3} />
             </div>
-            <h2 className="text-xl font-black uppercase tracking-tight text-white mt-3">YieldMax FX</h2>
-            <p className="text-[10px] text-slate-400 tracking-wider uppercase font-mono">Administrator Portal Login</p>
+            <h2 className="text-xl font-black uppercase tracking-tight text-white mt-3">Access Denied</h2>
+            <p className="text-[10px] text-slate-400 tracking-wider uppercase font-mono">Insufficient Privileges</p>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            {loginError && (
-              <div className="bg-red-950/40 border border-red-500/20 text-red-400 text-xs px-3.5 py-2.5 rounded-xl text-center font-medium">
-                {loginError}
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <label className="block text-[10px] font-bold text-slate-450 uppercase tracking-widest font-mono">
-                Secret Access Code
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-3 text-slate-500"><Lock className="h-4.5 w-4.5" /></span>
-                <input
-                  type="password"
-                  value={passcode}
-                  onChange={(e) => setPasscode(e.target.value)}
-                  placeholder="Enter passcode"
-                  className="w-full bg-slate-950/50 border border-slate-700/50 rounded-xl pl-10 pr-3 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-rose-500"
-                  required
-                />
-              </div>
-            </div>
+          <div className="bg-red-950/40 border border-red-500/20 text-red-400 text-xs px-3.5 py-3 rounded-xl font-medium">
+            Your Google Account does not have administrator privileges to view this portal.
+          </div>
 
-            <button type="submit" className="w-full py-3 bg-[#A81C24] hover:bg-[#8f151c] transition-colors rounded-xl font-black text-xs uppercase tracking-widest text-white shadow-md cursor-pointer">
-              Authenticate Admin
-            </button>
-          </form>
+          <button onClick={onBack} className="w-full py-3 bg-slate-700 hover:bg-slate-600 transition-colors rounded-xl font-black text-xs uppercase tracking-widest text-white shadow-md cursor-pointer">
+            Return to Dashboard
+          </button>
         </div>
       </div>
     );

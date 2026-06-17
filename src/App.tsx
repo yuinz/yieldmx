@@ -15,7 +15,7 @@ import {
   Send,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { auth, signInWithGoogle } from './utils/firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
@@ -24,30 +24,29 @@ import {
   updateBalances,
   updatePortfolio,
   addTransaction,
+  settleTransaction,
   addWallet,
   deleteWallet,
   addAdminRequest,
+  subscribeChatMessages,
+  sendChatMessage,
   UserData,
   Portfolio,
 } from './utils/db';
 import type { Account, Transaction, Wallet } from './types';
 import DashboardSidebar from './components/DashboardSidebar';
 import DashboardContent from './components/DashboardContent';
-import TradingViewWidget from './components/TradingViewWidget';
 import AdminPortal from './components/AdminPortal';
 import { sendTelegramNotification } from './utils/telegram';
 import { getLiveCoinRates, DEFAULT_COIN_RATES } from './utils/coingecko';
+import { getLiveTslaQuote, DEFAULT_TSLA_QUOTE } from './utils/tsla';
 
 // Image asset imports to prevent broken paths
 import aboutUsHeritageImg from './assets/images/about_us_heritage_1781381165609.jpg';
-import contactHqCenterImg from './assets/images/contact_hq_center_1781381180614.jpg';
 import teslaHoldingImg from './assets/images/tesla_holding_1781371029055.jpg';
 import tslaCybertruckHeroImg from './assets/images/tsla_cybertruck_hero_1781368929683.jpg';
 import vanguardHeroBannerImg from './assets/images/vanguard_hero_banner_1781368143236.jpg';
 import tslaTradingTerminalImg from './assets/images/tsla_trading_terminal.png';
-
-// Static reference price — live chart is provided by TradingView
-const TSLA_PRICE = 214.50;
 
 // Default bank options for Plaid simulation
 const DEFAULT_BANKS = [
@@ -60,6 +59,8 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const [coinRates, setCoinRates] = useState<Record<string, number>>(DEFAULT_COIN_RATES);
+  const [tslaQuote, setTslaQuote] = useState(DEFAULT_TSLA_QUOTE);
+  const tslaPrice = tslaQuote.price;
 
   // ── Auth ─────────────────────────────────────────────────────────────────
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -101,6 +102,7 @@ export default function App() {
   // ── NOWPayments invoice ───────────────────────────────────────────────────
   const [npInvoiceModalOpen, setNpInvoiceModalOpen] = useState(false);
   const [npInvoiceAmountUsd, setNpInvoiceAmountUsd] = useState(0);
+  const [npInvoiceAmountCrypto, setNpInvoiceAmountCrypto] = useState(0);
   const [npInvoiceCoin, setNpInvoiceCoin] = useState('BTC');
   const [npInvoiceAddress, setNpInvoiceAddress] = useState('');
   const [npInvoiceStatus, setNpInvoiceStatus] = useState<'AWAITING' | 'CONFIRMING' | 'SUCCESS'>('AWAITING');
@@ -146,17 +148,22 @@ export default function App() {
   const [contactTicketId, setContactTicketId] = useState('');
 
   // ── Support chat ──────────────────────────────────────────────────────────
-  const [chatMessages, setChatMessages] = useState<{ id: string; sender: 'user' | 'bot'; text: string; time: string }[]>([
-    {
-      id: 'msg-1',
-      sender: 'bot',
-      text: 'Hello! Welcome to TSLA Trade Operations Support. Ask me anything about your stock positions, available cash, or pending settlements.',
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [isTypingSupport, setIsTypingSupport] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (firebaseUser) {
+      const unsub = subscribeChatMessages(firebaseUser.uid, (msgs) => {
+        setChatMessages(msgs);
+        setIsTypingSupport(false);
+      });
+      return () => unsub();
+    } else {
+      setChatMessages([]);
+    }
+  }, [firebaseUser]);
 
   // ── Onboarding form ───────────────────────────────────────────────────────
   const [onboardingStep, setOnboardingStep] = useState(1);
@@ -214,6 +221,21 @@ export default function App() {
     };
     fetchRates();
     const interval = setInterval(fetchRates, 60000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, []);
+
+  // ─── Fetch live TSLA quote for trading ───────────────────────────────────
+  useEffect(() => {
+    let active = true;
+    const fetchQuote = async () => {
+      const quote = await getLiveTslaQuote();
+      if (active) setTslaQuote(quote);
+    };
+    fetchQuote();
+    const interval = setInterval(fetchQuote, 60000);
     return () => {
       active = false;
       clearInterval(interval);
@@ -292,9 +314,9 @@ export default function App() {
 
   // ─── Order handlers ───────────────────────────────────────────────────────
   const currentValNum = parseFloat(inputValue) || 0;
-  const estimatedSharesText = investMode === 'AMOUNT' ? (currentValNum / TSLA_PRICE).toFixed(4) : '0.0000';
+  const estimatedSharesText = investMode === 'AMOUNT' ? (currentValNum / tslaPrice).toFixed(4) : '0.0000';
   const estimatedCostText = investMode === 'SHARES'
-    ? `$${(currentValNum * TSLA_PRICE).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
+    ? `$${(currentValNum * tslaPrice).toLocaleString('en-US', { minimumFractionDigits: 2 })}`
     : '$0.00';
 
   const executeBuyOrder = async () => {
@@ -302,14 +324,14 @@ export default function App() {
     setReviewOrderModal(false);
     setErrorMessage(null);
 
-    const amountToSpend = investMode === 'AMOUNT' ? currentValNum : currentValNum * TSLA_PRICE;
+    const amountToSpend = investMode === 'AMOUNT' ? currentValNum : currentValNum * tslaPrice;
     if (amountToSpend <= 0) { setErrorMessage('Please enter a valid amount.'); return; }
     if (amountToSpend > userData.account.balances.buying_power) {
       setErrorMessage(`Insufficient buying power. Available: $${userData.account.balances.buying_power.toFixed(2)}`);
       return;
     }
 
-    const sharesBought = amountToSpend / TSLA_PRICE;
+    const sharesBought = amountToSpend / tslaPrice;
     const { tsla_shares, avg_price } = userData.portfolio;
     const newShares = tsla_shares + sharesBought;
     const newAvg = (tsla_shares * avg_price + amountToSpend) / newShares;
@@ -340,14 +362,14 @@ export default function App() {
     setReviewOrderModal(false);
     setErrorMessage(null);
 
-    const sharesToSell = investMode === 'SHARES' ? currentValNum : currentValNum / TSLA_PRICE;
+    const sharesToSell = investMode === 'SHARES' ? currentValNum : currentValNum / tslaPrice;
     if (sharesToSell <= 0) { setErrorMessage('Please enter a valid amount.'); return; }
     if (sharesToSell > userData.portfolio.tsla_shares) {
       setErrorMessage(`Insufficient shares. You hold ${userData.portfolio.tsla_shares.toFixed(4)} TSLA.`);
       return;
     }
 
-    const proceeds = sharesToSell * TSLA_PRICE;
+    const proceeds = sharesToSell * tslaPrice;
     const newShares = userData.portfolio.tsla_shares - sharesToSell;
     const newBalances = {
       ...userData.account.balances,
@@ -372,76 +394,6 @@ export default function App() {
   };
 
   // ─── Funding handlers ─────────────────────────────────────────────────────
-  const handleBankingDeposit = async (customAmt?: string) => {
-    if (!userData || !firebaseUser || isProcessing) return;
-    const amount = parseFloat(customAmt ?? sidebarFundingAmt);
-    if (isNaN(amount) || amount < 5) { setErrorMessage('Minimum deposit is $5.00.'); return; }
-
-    setIsProcessing(true);
-    setErrorMessage(null);
-    try {
-      const newBalances = {
-        ...userData.account.balances,
-        cash_settled: userData.account.balances.cash_settled + amount,
-        buying_power: userData.account.balances.buying_power + amount,
-      };
-      await Promise.all([
-        updateBalances(firebaseUser.uid, newBalances),
-        addTransaction(firebaseUser.uid, {
-          account_id: firebaseUser.uid,
-          type: 'DEPOSIT',
-          amount,
-          status: 'SETTLED',
-          timestamp: new Date().toISOString(),
-          bankToken: userData.account.connected_bank?.id ?? 'bank-1',
-        }),
-      ]);
-      setSuccessMessage(`Deposit of $${amount.toFixed(2)} credited successfully.`);
-      setSidebarFundingAmt('500.00');
-    } catch {
-      setErrorMessage('Deposit failed. Please try again.');
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const handleBankingWithdrawal = async (customAmt?: string) => {
-    if (!userData || !firebaseUser || isProcessing) return;
-    const amount = parseFloat(customAmt ?? sidebarFundingAmt);
-    if (isNaN(amount) || amount <= 0) { setErrorMessage('Please enter a valid amount.'); return; }
-    if (amount > userData.account.balances.cash_settled) {
-      setErrorMessage(`Insufficient settled cash. Available: $${userData.account.balances.cash_settled.toFixed(2)}`);
-      return;
-    }
-
-    setIsProcessing(true);
-    setErrorMessage(null);
-    try {
-      const newBalances = {
-        ...userData.account.balances,
-        cash_settled: userData.account.balances.cash_settled - amount,
-        buying_power: userData.account.balances.buying_power - amount,
-      };
-      await Promise.all([
-        updateBalances(firebaseUser.uid, newBalances),
-        addTransaction(firebaseUser.uid, {
-          account_id: firebaseUser.uid,
-          type: 'WITHDRAWAL',
-          amount,
-          status: 'PENDING',
-          timestamp: new Date().toISOString(),
-          bankToken: userData.account.connected_bank?.id ?? 'bank-1',
-        }),
-      ]);
-      setSuccessMessage(`Withdrawal of $${amount.toFixed(2)} submitted.`);
-      setSidebarFundingAmt('500.00');
-    } catch {
-      setErrorMessage('Withdrawal failed. Please try again.');
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
   const handleCryptoWithdrawal = async (customAmt?: string) => {
     if (!userData || !firebaseUser) return;
     const amount = parseFloat(customAmt ?? sidebarFundingAmt);
@@ -482,12 +434,12 @@ export default function App() {
       });
 
       const msg = `📤 <b>New Crypto Withdrawal Request</b>\n\n` +
-                  `• <b>User:</b> ${firebaseUser.email}\n` +
-                  `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
-                  `• <b>Coin:</b> ${selectedCoin}\n` +
-                  `• <b>Address:</b> <code>${wallet.address}</code>\n` +
-                  `• <b>Status:</b> PENDING — awaiting admin approval\n` +
-                  `• <b>Date:</b> ${new Date().toLocaleString()}`;
+        `• <b>User:</b> ${firebaseUser.email}\n` +
+        `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
+        `• <b>Coin:</b> ${selectedCoin}\n` +
+        `• <b>Address:</b> <code>${wallet.address}</code>\n` +
+        `• <b>Status:</b> PENDING — awaiting admin approval\n` +
+        `• <b>Date:</b> ${new Date().toLocaleString()}`;
       await sendTelegramNotification(msg);
 
       setFundingConfirm({ type: 'WITHDRAWAL', method: `Crypto (${selectedCoin})`, amount, refCode: txId.slice(0, 8).toUpperCase() });
@@ -544,14 +496,14 @@ export default function App() {
       });
 
       const msg = `📤 <b>New Bank Wire Withdrawal Request</b>\n\n` +
-                  `• <b>User:</b> ${firebaseUser.email}\n` +
-                  `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
-                  `• <b>Bank Name:</b> ${wireSettings.bankName}\n` +
-                  `• <b>Beneficiary:</b> ${wireSettings.beneficiaryName}\n` +
-                  `• <b>Routing:</b> <code>${wireSettings.routingNumber}</code>\n` +
-                  `• <b>Account:</b> <code>${wireSettings.accountNumber}</code>\n` +
-                  `• <b>Status:</b> PENDING — awaiting admin approval\n` +
-                  `• <b>Date:</b> ${new Date().toLocaleString()}`;
+        `• <b>User:</b> ${firebaseUser.email}\n` +
+        `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
+        `• <b>Bank Name:</b> ${wireSettings.bankName}\n` +
+        `• <b>Beneficiary:</b> ${wireSettings.beneficiaryName}\n` +
+        `• <b>Routing:</b> <code>${wireSettings.routingNumber}</code>\n` +
+        `• <b>Account:</b> <code>${wireSettings.accountNumber}</code>\n` +
+        `• <b>Status:</b> PENDING — awaiting admin approval\n` +
+        `• <b>Date:</b> ${new Date().toLocaleString()}`;
       await sendTelegramNotification(msg);
 
       setFundingConfirm({ type: 'WITHDRAWAL', method: 'Bank Wire', amount, refCode: txId.slice(0, 8).toUpperCase() });
@@ -570,53 +522,38 @@ export default function App() {
 
     setIsProcessing(true);
     try {
-      // Create PENDING transaction — balance credited only after admin approval
       const txId = await addTransaction(firebaseUser.uid, {
         account_id: firebaseUser.uid,
         type: 'DEPOSIT',
         amount,
         status: 'PENDING',
         timestamp: new Date().toISOString(),
-        bankToken: `crypto-${selectedCoin.toLowerCase()}`,
+        bankToken: `crypto-np-pending`,
       });
 
-      await addAdminRequest({
-        userId: firebaseUser.uid,
-        userEmail: firebaseUser.email || 'anonymous',
-        transactionId: txId,
-        type: 'DEPOSIT',
-        method: 'CRYPTO',
-        amount,
-        status: 'PENDING',
-        timestamp: new Date().toISOString(),
+      const res = await fetch('/api/create-invoice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount, currency: selectedCoin, uid: firebaseUser.uid, txId })
       });
+      const data = await res.json();
 
-      // Open the NOWPayments invoice modal to show deposit address
-      const addresses: Record<string, string> = {
-        BTC: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
-        ETH: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
-        USDT: 'TR7NHqjkYnW3thTZbXcY2ywsT4Wa343Jt9',
-        USDC: '0x89205A3A3b2A6ADF56747dD74D762B344D121B3A',
-        LTC: 'LNTBfks7H4R3vVptxL3D2j8cAt8p5t84P3',
-        DOGE: 'D7A1G7XpFTzL8Z7X5gTfH6SLmv7DivfNa9',
-      };
-      setNpInvoiceAmountUsd(amount);
-      setNpInvoiceCoin(selectedCoin);
-      setNpInvoiceAddress(addresses[selectedCoin] ?? '');
-      setNpInvoiceStatus('AWAITING');
-      setNpInvoiceModalOpen(true);
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to generate invoice');
+      }
 
-      const msg = `⚡ <b>New Crypto Deposit Invoice</b>\n\n` +
-                  `• <b>User:</b> ${firebaseUser.email}\n` +
-                  `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
-                  `• <b>Coin:</b> ${selectedCoin}\n` +
-                  `• <b>Ref:</b> <code>${txId.slice(0, 8).toUpperCase()}-NP</code>\n` +
-                  `• <b>Status:</b> AWAITING PAYMENT\n` +
-                  `• <b>Date:</b> ${new Date().toLocaleString()}`;
+      const msg = `⚡ <b>New Crypto Deposit Redirect</b>\n\n` +
+        `• <b>User:</b> ${firebaseUser.email}\n` +
+        `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
+        `• <b>Coin:</b> ${selectedCoin}\n` +
+        `• <b>Ref:</b> <code>${txId.slice(0, 8).toUpperCase()}-NP</code>\n` +
+        `• <b>Date:</b> ${new Date().toLocaleString()}`;
       await sendTelegramNotification(msg);
+
+      // Redirect user to the official NOWPayments gateway
+      window.location.href = data.invoice_url;
     } catch (e: any) {
       setErrorMessage(e.message || 'Error generating deposit invoice.');
-    } finally {
       setIsProcessing(false);
     }
   };
@@ -652,11 +589,11 @@ export default function App() {
 
       const refCode = `${txId.slice(0, 8).toUpperCase()}-WIRE`;
       const msg = `⚡ <b>New Wire Deposit Notice</b>\n\n` +
-                  `• <b>User:</b> ${firebaseUser.email}\n` +
-                  `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
-                  `• <b>Memo Reference:</b> <code>${refCode}</code>\n` +
-                  `• <b>Status:</b> PENDING — awaiting admin verification\n` +
-                  `• <b>Date:</b> ${new Date().toLocaleString()}`;
+        `• <b>User:</b> ${firebaseUser.email}\n` +
+        `• <b>Amount:</b> $${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n` +
+        `• <b>Memo Reference:</b> <code>${refCode}</code>\n` +
+        `• <b>Status:</b> PENDING — awaiting admin verification\n` +
+        `• <b>Date:</b> ${new Date().toLocaleString()}`;
       await sendTelegramNotification(msg, screenshotBase64);
 
       setFundingConfirm({ type: 'DEPOSIT', method: 'Bank Wire', amount, refCode });
@@ -668,33 +605,7 @@ export default function App() {
     }
   };
 
-  const handleCryptoDepositComplete = async () => {
-    if (!userData || !firebaseUser) return;
-    setNpInvoiceStatus('CONFIRMING');
-    setTimeout(async () => {
-      const newBalances = {
-        ...userData.account.balances,
-        cash_settled: userData.account.balances.cash_settled + npInvoiceAmountUsd,
-        buying_power: userData.account.balances.buying_power + npInvoiceAmountUsd,
-      };
-      await Promise.all([
-        updateBalances(firebaseUser.uid, newBalances),
-        addTransaction(firebaseUser.uid, {
-          account_id: firebaseUser.uid,
-          type: 'DEPOSIT',
-          amount: npInvoiceAmountUsd,
-          status: 'SETTLED',
-          timestamp: new Date().toISOString(),
-          bankToken: `crypto-${npInvoiceCoin.toLowerCase()}`,
-        }),
-      ]);
-      setNpInvoiceStatus('SUCCESS');
-      setTimeout(() => {
-        setNpInvoiceModalOpen(false);
-        setSuccessMessage(`$${npInvoiceAmountUsd.toFixed(2)} deposited via ${npInvoiceCoin}.`);
-      }, 1200);
-    }, 1500);
-  };
+
 
   // ─── Wallet handlers ──────────────────────────────────────────────────────
   const handleAddWallet = async (nickname: string, coin: string, address: string) => {
@@ -743,44 +654,48 @@ export default function App() {
   };
 
   // ─── Chat handler ─────────────────────────────────────────────────────────
-  const handleSendChatMessage = (e?: React.FormEvent) => {
+  const handleSendChatMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!chatInput.trim() || !userData) return;
+    if (!chatInput.trim() || !firebaseUser) return;
 
     const userMsg = chatInput.trim();
-    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setChatMessages(prev => [...prev, { id: `msg-${Date.now()}`, sender: 'user', text: userMsg, time: now }]);
     setChatInput('');
     setIsTypingSupport(true);
 
-    setTimeout(() => {
-      const q = userMsg.toLowerCase();
-      let reply = "I'm here to help with balances, trading, or funding questions. Use the Funding Desk tab to deposit or withdraw.";
-      if (q.includes('balance') || q.includes('cash')) {
-        reply = `Settled cash: $${userData.account.balances.cash_settled.toLocaleString('en-US', { minimumFractionDigits: 2 })} | Buying power: $${userData.account.balances.buying_power.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
-      } else if (q.includes('tsla') || q.includes('shares') || q.includes('portfolio')) {
-        const val = userData.portfolio.tsla_shares * TSLA_PRICE;
-        reply = `You hold ${userData.portfolio.tsla_shares.toFixed(4)} TSLA shares worth ~$${val.toLocaleString('en-US', { minimumFractionDigits: 2 })}.`;
-      } else if (q.includes('deposit')) {
-        reply = "Use the Funding Desk → Deposit tab to add cash via ACH, crypto, or wire.";
-      } else if (q.includes('withdraw')) {
-        reply = "Use the Funding Desk → Withdrawal tab. Only settled cash is withdrawable.";
-      } else if (q.includes('hello') || q.includes('hi')) {
-        reply = "Hello! How can I help you today?";
-      }
-      setChatMessages(prev => [...prev, { id: `msg-${Date.now()}`, sender: 'bot', text: reply, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }]);
+    try {
+      // 1. Write to Firestore
+      await sendChatMessage(firebaseUser.uid, userMsg, 'user');
+
+      // 2. Alert Admin on Telegram
+      const msgBody = `💬 <b>New Support Message</b>\n\n` +
+        `• <b>User:</b> ${firebaseUser.email}\n` +
+        `• <b>UID:</b> <code>[UID:${firebaseUser.uid}]</code>\n\n` +
+        `<i>User says:</i>\n` +
+        `"${userMsg}"`;
+
+      await sendTelegramNotification(msgBody);
+    } catch (err) {
+      console.error('Failed to send message:', err);
       setIsTypingSupport(false);
-    }, 700);
+    }
   };
 
   // ─── Derived values ───────────────────────────────────────────────────────
   const act = userData?.account;
   const portfolio = userData?.portfolio ?? { tsla_shares: 0, avg_price: 0 };
-  const currentTotalMarketValue = portfolio.tsla_shares * TSLA_PRICE;
+  const currentTotalMarketValue = portfolio.tsla_shares * tslaPrice;
   const currentTotalReturn = currentTotalMarketValue - portfolio.tsla_shares * portfolio.avg_price;
   const currentTotalReturnValuePercent = portfolio.avg_price > 0
     ? (currentTotalReturn / (portfolio.tsla_shares * portfolio.avg_price)) * 100 : 0;
   const currentPortfolioTotalValue = (act?.balances.cash_settled ?? 0) + currentTotalMarketValue;
+
+  const tslaChangeLabel = `${tslaQuote.changePercent >= 0 ? '+' : ''}${tslaQuote.changePercent.toFixed(2)}%`;
+  const landingTickerItems = [
+    { label: `TSLA: $${tslaPrice.toFixed(2)}`, change: tslaChangeLabel, up: tslaQuote.changePercent >= 0 },
+    { label: `BTC/USD: $${(coinRates.BTC ?? DEFAULT_COIN_RATES.BTC).toLocaleString('en-US', { maximumFractionDigits: 0 })}`, change: '', up: true },
+    { label: `ETH/USD: $${(coinRates.ETH ?? DEFAULT_COIN_RATES.ETH).toLocaleString('en-US', { maximumFractionDigits: 0 })}`, change: '', up: true },
+  ];
+  const landingTickerRow = [...landingTickerItems, ...landingTickerItems];
 
   // ─── Loading screen ───────────────────────────────────────────────────────
   if (authLoading) {
@@ -871,23 +786,23 @@ export default function App() {
                 <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
                   <div className="lg:col-span-12 xl:col-span-7 space-y-6">
                     <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold text-white leading-tight tracking-tight uppercase font-sans">
-                      Own Tesla Shares with Zero Commissions
+                      300% Returns on Your Stock Investments with Our Intelligent AI Trader
                     </h1>
                     <p className="text-sm sm:text-base text-red-100 font-medium max-w-2xl leading-relaxed font-sans">
-                      Invest in the future of mobility with as little as $1. A focused, high-performance platform for TSLA stock, built with institutional-grade security for serious, single-stock wealth building.
+                      Stop guessing. Start winning. Our AI-powered trading system analyzes millions of data points in real-time to help you open the right stocks at the right time — turning average investments into exceptional gains. Ready to 300%X e.g.: put 5k and get 20k in 4 weeks or more on your capital?
                     </p>
                     <div className="flex flex-col sm:flex-row gap-4 pt-4">
                       <button type="button" onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }}
                         className="px-8 py-4 bg-white hover:bg-slate-55 text-slate-900 border border-slate-100 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">
-                        Get Started Instantly
+                        Get Started Free →
                       </button>
                       <button type="button" onClick={() => setCurrentPage('dashboard')}
                         className="px-8 py-4 bg-[#A81C24] hover:bg-red-700 text-white border border-red-500 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">
-                        View Real-Time $TSLA Price
+                        Claim Your Free Trial Now →
                       </button>
                     </div>
                     <p className="text-[10px] text-red-200/90 font-mono italic select-none pt-2 font-bold tracking-wider">
-                      ★ BUILT FOR PRECISION AND CLARITY. JOIN FOCUSED INVESTORS GLOBAL DESK.
+                      ★ BACKED BY ADVANCED MACHINE LEARNING MODELS TRAINED ON DECADES OF MARKET DATA.
                     </p>
                   </div>
                   <div className="lg:col-span-12 xl:col-span-5 relative w-full flex justify-center pt-6 xl:pt-0">
@@ -905,18 +820,15 @@ export default function App() {
               <div className="bg-slate-900 border-b border-slate-800 py-3 overflow-hidden select-none">
                 <div className="flex whitespace-nowrap animate-marquee">
                   <div className="flex gap-12 text-[10px] font-mono font-bold tracking-wider text-slate-300 uppercase shrink-0">
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> TSLA: $214.50 <span className="text-emerald-400">+2.45%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> USD/EUR: 0.9252 <span className="text-emerald-400">+0.12%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-red-400 rotate-180" /> USD/GBP: 0.7844 <span className="text-red-400">-0.05%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> USD/CHF: 0.8841 <span className="text-emerald-400">+0.18%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> BTC/USD: $67,412.50 <span className="text-emerald-400">+1.89%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> ETH/USD: $3,450.80 <span className="text-emerald-400">+0.95%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> TSLA: $214.50 <span className="text-emerald-400">+2.45%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> USD/EUR: 0.9252 <span className="text-emerald-400">+0.12%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-red-400 rotate-180" /> USD/GBP: 0.7844 <span className="text-red-400">-0.05%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> USD/CHF: 0.8841 <span className="text-emerald-400">+0.18%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> BTC/USD: $67,412.50 <span className="text-emerald-400">+1.89%</span></span>
-                    <span className="flex items-center gap-1.5"><TrendingUp className="h-3 w-3 text-emerald-400" /> ETH/USD: $3,450.80 <span className="text-emerald-400">+0.95%</span></span>
+                    {landingTickerRow.map((item, i) => (
+                      <span key={i} className="flex items-center gap-1.5">
+                        <TrendingUp className={`h-3 w-3 ${item.up ? 'text-emerald-400' : 'text-red-400 rotate-180'}`} />
+                        {item.label}
+                        {item.change && (
+                          <span className={item.up ? 'text-emerald-400' : 'text-red-400'}>{item.change}</span>
+                        )}
+                      </span>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -951,26 +863,26 @@ export default function App() {
                         className="w-full h-full object-cover"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/45 to-transparent" />
-                      
+
                       <div className="absolute bottom-0 inset-x-0 p-6 md:p-12 text-white flex flex-col justify-end">
                         <div className="max-w-3xl space-y-3">
                           <h3 className="text-lg md:text-2xl font-black uppercase tracking-tight font-sans text-white">
                             {[
-                              "Sovereign TSLA Custody Engine",
-                              "Autonomous Mobility Allocations",
-                              "Institutional Custody Link",
-                              "Strategic Asset Allocation Desk"
+                              "300%+ Potential Returns",
+                              "Smart, Data-Driven Decisions",
+                              "Built for Real Investors",
+                              "24/7 Market Vigilance"
                             ][currentSlide]}
                           </h3>
                           <p className="text-[11px] md:text-xs text-slate-300 font-light leading-relaxed max-w-2xl font-sans">
                             {[
-                              "Direct clearing with premium counterparties ensuring zero retail fragmentation and rapid settlement.",
-                              "Tap into direct exposure of underlying electric fleet and energy network valuations.",
-                              "Secured through leading Tier-1 banking partners and sovereign clearing networks.",
-                              "Maximize yield generation via specialized high-income fractional coverage strategies."
+                              "Users are seeing their portfolios grow dramatically by following AI-recommended entries and exits on high-potential stocks.",
+                              "Our AI scans market trends, news sentiment, technical indicators, and institutional flow — faster and more accurately than any human trader.",
+                              "Whether you’re opening your first position or managing a six-figure portfolio, the AI adapts to your risk level and goals.",
+                              "Never miss a profitable opportunity again. The AI works around the clock while you focus on life."
                             ][currentSlide]}
                           </p>
-                          
+
                           <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/10 mt-6 max-w-xl">
                             {[
                               [
@@ -1050,7 +962,7 @@ export default function App() {
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 border-t border-slate-200">
                       <div className="bg-white p-4 rounded-xl border border-slate-200/80">
                         <span className="block text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest leading-none">Fractional TSLA Share Equity</span>
-                        <span className="block text-base font-black text-slate-800 mt-2">{(calcAmount / TSLA_PRICE).toFixed(3)} Shares</span>
+                        <span className="block text-base font-black text-slate-800 mt-2">{(calcAmount / tslaPrice).toFixed(3)} Shares</span>
                       </div>
                       <div className="bg-white p-4 rounded-xl border border-slate-200/80">
                         <span className="block text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest leading-none">Est. Monthly Dividend Return</span>
@@ -1069,14 +981,14 @@ export default function App() {
               <div className="bg-slate-50 py-14 md:py-20 px-4 md:px-8 border-b border-slate-200">
                 <div className="max-w-7xl mx-auto space-y-12">
                   <div className="text-center space-y-3 select-none">
-                    <h2 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight uppercase font-sans">Why Choose TSLA Trade?</h2>
+                    <h2 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight uppercase font-sans">How It Works</h2>
                     <div className="w-16 h-1 mt-1 bg-[#A81C24] mx-auto rounded-full" />
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10 pt-4">
                     {[
-                      { icon: Activity, title: 'Focused Performance', desc: "We've streamlined the trading process specifically for TSLA, with instant execution and direct underlying clearing partnership." },
-                      { icon: TrendingUp, title: 'Trade Fractional Block', desc: 'Invest absolute dollar amounts. Settle instantly. Maximize capital utilization with premium high-trust wire routing.' },
-                      { icon: Percent, title: 'Direct Bank Link', desc: 'Open an account quickly, link checking accounts instantly, and access real-time trading power within under 5 minutes.' },
+                      { icon: Activity, title: '1. Sign Up & Connect', desc: "Create your account and link your brokerage (or trade manually)." },
+                      { icon: TrendingUp, title: '2. AI Analyzes & Recommends', desc: 'Our system identifies the best stocks to open based on powerful predictive models.' },
+                      { icon: Percent, title: '3. Execute & Profit', desc: 'Follow clear entry/exit signals. Watch your returns compound.' },
                     ].map(({ icon: Icon, title, desc }) => (
                       <div key={title} className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm hover:shadow-md hover:scale-[1.01] transition-all flex flex-col justify-between space-y-5">
                         <div className="space-y-3.5">
@@ -1096,28 +1008,28 @@ export default function App() {
               <div className="bg-white py-16 px-4 md:px-8 border-b border-slate-200">
                 <div className="max-w-7xl mx-auto space-y-12">
                   <div className="text-center space-y-2 select-none">
-                    <h3 className="text-xl md:text-2xl font-bold uppercase tracking-tight text-slate-900 font-sans">Institutional Security Layout</h3>
+                    <h3 className="text-xl md:text-2xl font-bold uppercase tracking-tight text-slate-900 font-sans">Proven AI That Delivers</h3>
                     <p className="text-xs text-slate-500 font-light leading-relaxed max-w-lg mx-auto">
-                      Our infrastructure partners are built from the ground up for strict capital solvency and secure fractional clearing.
+                      Real results. Real returns. Many users report doubling or tripling portions of their portfolio within months.
                     </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
                     {[
                       {
-                        title: "Tier-1 Assets Custody",
-                        desc: "TSLA shares are held under direct custody with qualified institutional counterparties, maintaining segregated ledgers."
+                        title: "Sarah K., Verified User",
+                        desc: "“Our AI trader helped me turn a $5,000 position into over $15,000 in just 11 weeks. The accuracy is unreal.”"
                       },
                       {
-                        title: "SIPC Covered Partners",
-                        desc: "Equities clearing accounts are protected by our partners under standard SIPC insurance up to $500,000 limits."
+                        title: "Michael R.",
+                        desc: "“Finally, a tool that actually makes money instead of taking it. 300%+ gains on multiple trades this quarter.”"
                       },
                       {
-                        title: "End-to-End Cryptography",
-                        desc: "Every cash balance adjustment and wire deposit receipt is secured using 256-bit SSL encryption and full TLS handshakes."
+                        title: "Secure & Private",
+                        desc: "Your funds stay in your brokerage. Backed by advanced machine learning models trained on decades of market data."
                       },
                       {
-                        title: "Audited Ledger Solvency",
-                        desc: "All portfolio assets, cash positions, and balance reserves are verified and cleared through daily administrative checks."
+                        title: "Transparent Performance",
+                        desc: "Transparent performance tracking with a 30-day money-back guarantee. Don’t just invest. Invest smarter."
                       }
                     ].map((item, idx) => (
                       <div key={idx} className="space-y-3.5">
@@ -1286,12 +1198,12 @@ export default function App() {
           <div className="flex-grow py-10 px-4 flex items-center justify-center">
             <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden font-sans">
               <div className="p-6 pb-4 border-b border-slate-100 bg-slate-50/50 select-none">
-                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest font-mono">STEP {onboardingStep} OF 3</span>
+                <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest font-mono">STEP {onboardingStep} OF 2</span>
                 <h2 className="text-xl font-black text-slate-900 tracking-tight leading-none mt-1 uppercase font-sans">
-                  {onboardingStep === 1 ? 'Create Profile' : onboardingStep === 2 ? 'Verify Identity' : 'Link Bank'}
+                  {onboardingStep === 1 ? 'Create Profile' : 'Verify Identity'}
                 </h2>
                 <p className="text-xs text-slate-500 font-light mt-1.5 leading-normal">
-                  {onboardingStep === 1 ? 'Enter your primary details to initialize your account.' : onboardingStep === 2 ? 'Federal regulations require secure identity checks.' : 'Connect your financial institution for deposits.'}
+                  {onboardingStep === 1 ? 'Enter your primary details to initialize your account.' : 'Federal regulations require secure identity checks.'}
                 </p>
               </div>
               <div className="p-6 space-y-4">
@@ -1320,45 +1232,24 @@ export default function App() {
                   </form>
                 )}
                 {onboardingStep === 2 && (
-                  <form onSubmit={(e) => { e.preventDefault(); setOnboardingStep(3); }} className="space-y-4">
+                  <form onSubmit={(e) => { e.preventDefault(); setCurrentPage('dashboard'); }} className="space-y-4">
                     <input type="text" required placeholder="DD / MM / YYYY" value={onboardingDob} onChange={(e) => setOnboardingDob(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
                     <input type="text" required placeholder="Street, City, Postal Code" value={onboardingAddress} onChange={(e) => setOnboardingAddress(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
                     <input type="text" required placeholder="___ - __ - ____" value={onboardingSsn} onChange={(e) => setOnboardingSsn(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors font-mono" />
                     <div className="flex gap-2 pt-2">
                       <button type="button" onClick={() => setOnboardingStep(1)} className="w-1/3 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-full text-xs transition-colors cursor-pointer">Back</button>
-                      <button type="submit" className="flex-1 py-3.5 bg-black hover:bg-slate-900 text-white font-black rounded-full text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer">Next</button>
+                      <button type="submit" className="flex-1 py-3.5 bg-black hover:bg-slate-900 text-white font-black rounded-full text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer">Complete Setup</button>
                     </div>
                   </form>
                 )}
-                {onboardingStep === 3 && (
-                  <div className="space-y-4">
-                    <p className="text-xs text-slate-500 font-light leading-relaxed">Syncing a bank account grants up to $1,000 in immediate TSLA credit lines instantly.</p>
-                    <button type="button" onClick={() => handlePlaidTriggerLink(() => { setCurrentPage('dashboard'); })}
-                      className="w-full py-4 px-5 border border-slate-200 hover:border-slate-350 bg-white rounded-2xl shadow-sm transition-all cursor-pointer flex items-center justify-between group">
-                      <div className="flex items-center gap-3">
-                        <span className="text-2xl group-hover:scale-110 transition-transform">🏦</span>
-                        <div className="text-left">
-                          <span className="block font-black text-xs text-slate-800 uppercase tracking-widest font-sans">Link with Plaid</span>
-                          <span className="text-[9px] text-slate-400 font-mono">Connect securely</span>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-slate-400 group-hover:translate-x-1 transition-transform" />
-                    </button>
-                    <div className="text-center">
-                      <button type="button" onClick={() => setCurrentPage('dashboard')} className="text-blue-600 hover:text-blue-800 text-[11px] font-bold underline cursor-pointer">Skip for now →</button>
-                    </div>
-                    <div className="flex gap-2 pt-2">
-                      <button type="button" onClick={() => setOnboardingStep(2)} className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-650 font-extrabold rounded-full text-xs cursor-pointer text-center">Back</button>
-                    </div>
-                  </div>
-                )}
+
               </div>
             </div>
           </div>
 
           <div className="bg-white/95 backdrop-blur-md border-t border-slate-200 py-4 px-6 fixed bottom-0 inset-x-0 z-40 flex items-center justify-between shadow-2xl">
             <span className="text-[11px] font-mono text-slate-500 font-semibold">SEC Registered Reg T partner: <strong className="text-slate-800">tslatrade.co.uk</strong></span>
-            <button onClick={() => { if (onboardingStep < 3) setOnboardingStep(s => s + 1); else handlePlaidTriggerLink(() => setCurrentPage('dashboard')); }}
+            <button onClick={() => { if (onboardingStep < 2) setOnboardingStep(s => s + 1); else setCurrentPage('dashboard'); }}
               className="px-6 py-2.5 bg-black hover:bg-slate-900 text-white text-xs font-black uppercase rounded-full shadow-md transition-all cursor-pointer font-sans">Open an account now</button>
           </div>
         </div>
@@ -1423,7 +1314,7 @@ export default function App() {
 
           <div className="flex-1 flex flex-col h-screen overflow-hidden">
             {/* Dashboard header */}
-            <header className="bg-[#A81C24] text-white px-3 sm:px-6 md:px-8 py-3 flex items-center justify-between shadow-lg shrink-0 select-none" id="sticky-header-pro">
+            <header className="bg-[#A81C24] text-white px-3 sm:px-6 md:px-8 h-[60px] flex items-center justify-between shadow-lg shrink-0 select-none" id="sticky-header-pro">
               {/* Left: menu + brand */}
               <div className="flex items-center gap-2 min-w-0">
                 <button type="button" onClick={() => setIsMobileSidebarOpen(true)}
@@ -1505,14 +1396,15 @@ export default function App() {
                   <DashboardContent
                     sidebarActiveTab={sidebarActiveTab}
                     setSidebarActiveTab={setSidebarActiveTab}
-                    tslaPrice={TSLA_PRICE}
+                    tslaPrice={tslaPrice}
+                    tslaChangePercent={tslaQuote.changePercent}
                     portfolio={portfolio}
                     currentTotalMarketValue={currentTotalMarketValue}
                     currentTotalReturn={currentTotalReturn}
                     currentTotalReturnValuePercent={currentTotalReturnValuePercent}
                     currentPortfolioTotalValue={currentPortfolioTotalValue}
                     dbState={{ account: act, transactions: userData?.transactions ?? [], wallets: userData?.wallets ?? [] }}
-                    refreshState={() => {}}
+                    refreshState={() => { }}
                     setSuccessMessage={setSuccessMessage}
                     setErrorMessage={setErrorMessage}
                     activeExecuteTab={activeExecuteTab}
@@ -1559,7 +1451,7 @@ export default function App() {
                     setTempWireSettings={setTempWireSettings}
                     handleSaveWireSettings={handleSaveWireSettings}
                     handleComplianceChange={handleComplianceChange}
-                    handleReset={() => {}}
+                    handleReset={() => { }}
                     handleWireDepositNotice={handleWireDepositNotice}
                     handleGenerateNowPaymentsInvoice={handleGenerateNowPaymentsInvoice}
                     savedWallets={userData?.wallets ?? []}
@@ -1583,7 +1475,7 @@ export default function App() {
       {/* ================================================================= */}
       {currentPage === 'admin' && (
         <div className="fixed inset-0 z-[100]">
-          <AdminPortal onBack={() => setCurrentPage('landing')} />
+          <AdminPortal firebaseUser={firebaseUser} onBack={() => setCurrentPage('landing')} />
         </div>
       )}
 
@@ -1658,7 +1550,7 @@ export default function App() {
                   <div className="flex justify-between"><span className="text-slate-500">Action:</span>
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${activeExecuteTab === 'BUY' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-[#A81C24]'}`}>{activeExecuteTab} TSLA</span>
                   </div>
-                  <div className="flex justify-between border-t border-slate-100 pt-2 font-mono"><span className="text-slate-500">Price:</span><span>${TSLA_PRICE.toFixed(2)} USD</span></div>
+                  <div className="flex justify-between border-t border-slate-100 pt-2 font-mono"><span className="text-slate-500">Price:</span><span>${tslaPrice.toFixed(2)} USD</span></div>
                   <div className="flex justify-between"><span className="text-slate-500">Amount:</span><span>{investMode === 'AMOUNT' ? `$${parseFloat(inputValue).toFixed(2)}` : `${inputValue} Shares`}</span></div>
                   <div className="flex justify-between border-t border-slate-100 pt-2 text-[#A81C24] font-bold text-sm">
                     <span>{investMode === 'AMOUNT' ? 'Est. Shares:' : 'Est. Cost:'}</span>
@@ -1687,13 +1579,13 @@ export default function App() {
               className="bg-white rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl border border-slate-200 font-sans p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-extrabold text-slate-900">Crypto Deposit</h3>
-                <button onClick={() => setNpInvoiceModalOpen(false)} className="p-1 rounded-full hover:bg-slate-100 cursor-pointer"><X className="h-4 w-4 text-slate-500" /></button>
+                <button type="button" onClick={() => { setNpInvoiceModalOpen(false); setNpInvoiceStatus('AWAITING'); }} className="p-1 rounded-full hover:bg-slate-100 cursor-pointer"><X className="h-4 w-4 text-slate-500" /></button>
               </div>
               {npInvoiceStatus === 'AWAITING' && (
                 <>
-                  <p className="text-xs text-slate-500">Send exactly <strong>${npInvoiceAmountUsd.toFixed(2)} USD</strong> in {npInvoiceCoin} to:</p>
+                  <p className="text-xs text-slate-500">Send exactly <strong>{npInvoiceAmountCrypto} {npInvoiceCoin}</strong> (≈ ${npInvoiceAmountUsd.toFixed(2)}) to:</p>
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 font-mono text-[10px] text-slate-700 break-all select-all">{npInvoiceAddress}</div>
-                  <button type="button" onClick={handleCryptoDepositComplete} className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs uppercase tracking-wider cursor-pointer">I've Sent the Payment</button>
+                  <p className="text-[10px] text-slate-400 mt-4 text-center">Awaiting blockchain confirmation. Your balance will update automatically.</p>
                 </>
               )}
               {npInvoiceStatus === 'CONFIRMING' && (

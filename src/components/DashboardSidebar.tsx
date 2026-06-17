@@ -10,7 +10,8 @@ import {
   UserCheck,
   ShieldCheck,
   Menu,
-  X
+  X,
+  TrendingUp
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -35,7 +36,18 @@ export default function DashboardSidebar({
   ];
 
   return (
-    <aside className="w-full lg:w-68 h-full border-r border-slate-200 bg-white text-slate-800 flex flex-col justify-between shrink-0 font-sans z-30 shadow-xl overflow-hidden">
+    <aside className="w-full lg:w-68 h-full bg-white text-slate-800 flex flex-col justify-between shrink-0 font-sans z-30 overflow-y-auto border-r border-slate-200">
+      {/* Sidebar Brand Header */}
+      <div className="hidden lg:flex bg-[#A81C24] px-5 h-[60px] items-center gap-2.5 shadow-md shrink-0 select-none border-r border-red-900/50">
+        <div className="h-8 w-8 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 border border-white/20 flex items-center justify-center shadow-md shrink-0">
+          <TrendingUp className="h-4 w-4 text-white" strokeWidth={3} />
+        </div>
+        <div className="min-w-0">
+          <span className="font-sans font-black text-sm tracking-tight block uppercase text-white leading-none truncate">YieldMax FX</span>
+          <span className="text-[8px] font-mono tracking-widest text-red-200/80 font-medium uppercase block leading-none mt-0.5">High-Yield Stocks</span>
+        </div>
+      </div>
+
       {/* Top Section */}
       <div className="flex flex-col flex-1 w-full">
         {/* Navigation list */}

@@ -14,6 +14,7 @@ import {
   onSnapshot,
   query,
   orderBy,
+  serverTimestamp,
   Unsubscribe,
 } from 'firebase/firestore';
 import { initializeApp, getApps } from 'firebase/app';
@@ -184,6 +185,12 @@ export async function addTransaction(
   return ref.id;
 }
 
+export async function settleTransaction(uid: string, transactionId: string): Promise<void> {
+  await updateDoc(doc(db, 'users', uid, 'transactions', transactionId), {
+    status: 'SETTLED',
+  });
+}
+
 // ─── Wallet mutations ─────────────────────────────────────────────────────────
 
 export async function addWallet(
@@ -288,4 +295,32 @@ export async function rejectWithdrawalRequest(req: AdminRequest): Promise<void> 
     status: 'FAILED',
   });
   // Balance is NOT modified — nothing was deducted when the request was submitted.
+}
+// ─── Chat Data Service ────────────────────────────────────────────────────────
+export function subscribeChatMessages(
+  uid: string,
+  onData: (messages: any[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'users', uid, 'chat'),
+    orderBy('timestamp', 'asc')
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const messages = snapshot.docs.map((d) => ({
+      id: d.id,
+      ...d.data(),
+    }));
+    onData(messages);
+  });
+}
+
+export async function sendChatMessage(uid: string, text: string, sender: 'user' | 'support' = 'user') {
+  const chatRef = collection(db, 'users', uid, 'chat');
+  await addDoc(chatRef, {
+    text,
+    sender,
+    timestamp: serverTimestamp(),
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  });
 }
