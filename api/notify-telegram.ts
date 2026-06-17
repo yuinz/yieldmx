@@ -1,1 +1,1 @@
-export { default } from '../lib/handlers/notify-telegram';
+export { default } from './_handlers/notify-telegram';

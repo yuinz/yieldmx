@@ -1,1 +1,1 @@
-export { default } from '../lib/handlers/diag';
+export { default } from './_handlers/diag';

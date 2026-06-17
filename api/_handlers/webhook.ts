@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from '../utils/firebaseAdmin';
+import { adminDb } from '../_utils/firebaseAdmin';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {

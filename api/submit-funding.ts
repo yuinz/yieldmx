@@ -1,1 +1,1 @@
-export { default } from '../lib/handlers/submit-funding';
+export { default } from './_handlers/submit-funding';

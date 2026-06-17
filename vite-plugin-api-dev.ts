@@ -11,16 +11,16 @@ dotenv.config({ path: '.env.local' });
 dotenv.config();
 
 const API_ROUTES: Record<string, string> = {
-  '/api/diag': 'lib/handlers/diag.ts',
-  '/api/contact-ticket': 'lib/handlers/contact-ticket.ts',
-  '/api/create-invoice': 'lib/handlers/create-invoice.ts',
-  '/api/execute-trade': 'lib/handlers/execute-trade.ts',
-  '/api/notify-telegram': 'lib/handlers/notify-telegram.ts',
-  '/api/save-autotrade': 'lib/handlers/save-autotrade.ts',
-  '/api/submit-funding': 'lib/handlers/submit-funding.ts',
-  '/api/sync-autotrade': 'lib/handlers/sync-autotrade.ts',
-  '/api/telegram-webhook': 'lib/handlers/telegram-webhook.ts',
-  '/api/webhook': 'lib/handlers/webhook.ts',
+  '/api/diag': 'api/_handlers/diag.ts',
+  '/api/contact-ticket': 'api/_handlers/contact-ticket.ts',
+  '/api/create-invoice': 'api/_handlers/create-invoice.ts',
+  '/api/execute-trade': 'api/_handlers/execute-trade.ts',
+  '/api/notify-telegram': 'api/_handlers/notify-telegram.ts',
+  '/api/save-autotrade': 'api/_handlers/save-autotrade.ts',
+  '/api/submit-funding': 'api/_handlers/submit-funding.ts',
+  '/api/sync-autotrade': 'api/_handlers/sync-autotrade.ts',
+  '/api/telegram-webhook': 'api/_handlers/telegram-webhook.ts',
+  '/api/webhook': 'api/_handlers/webhook.ts',
 };
 
 function readBody(req: IncomingMessage): Promise<string> {

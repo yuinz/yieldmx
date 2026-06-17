@@ -1,1 +1,1 @@
-export { default } from '../lib/handlers/telegram-webhook';
+export { default } from './_handlers/telegram-webhook';

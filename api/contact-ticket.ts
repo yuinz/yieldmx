@@ -1,1 +1,1 @@
-export { default } from '../lib/handlers/contact-ticket';
+export { default } from './_handlers/contact-ticket';

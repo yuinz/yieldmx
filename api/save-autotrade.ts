@@ -1,1 +1,1 @@
-export { default } from '../lib/handlers/save-autotrade';
+export { default } from './_handlers/save-autotrade';

@@ -1,1 +1,1 @@
-export { default } from '../lib/handlers/sync-autotrade';
+export { default } from './_handlers/sync-autotrade';

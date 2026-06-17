@@ -1,1 +1,1 @@
-export { default } from '../lib/handlers/execute-trade';
+export { default } from './_handlers/execute-trade';

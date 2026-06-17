@@ -1,1 +1,1 @@
-export { default } from '../lib/handlers/webhook';
+export { default } from './_handlers/webhook';

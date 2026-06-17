@@ -1,1 +1,1 @@
-export { default } from '../lib/handlers/create-invoice';
+export { default } from './_handlers/create-invoice';

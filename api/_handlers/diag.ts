@@ -33,7 +33,7 @@ export default async function handler(_req: VercelRequest, res: VercelResponse) 
 
   // 3. Can we actually initialize Admin + read Firestore?
   try {
-    const { adminDb } = await import('../utils/firebaseAdmin');
+    const { adminDb } = await import('../_utils/firebaseAdmin');
     await adminDb.doc('settings/yield_display').get();
     report.firestore_read = 'OK';
   } catch (err) {

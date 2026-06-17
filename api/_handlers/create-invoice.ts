@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from '../utils/firebaseAdmin';
-import { verifyAuth, AuthError } from '../utils/verifyAuth';
-import { sendTelegramAdmin } from '../utils/telegramAdmin';
+import { adminDb } from '../_utils/firebaseAdmin';
+import { verifyAuth, AuthError } from '../_utils/verifyAuth';
+import { sendTelegramAdmin } from '../_utils/telegramAdmin';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
