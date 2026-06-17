@@ -43,7 +43,7 @@ import { apiPost } from './utils/api';
 import { getLiveCoinRates, DEFAULT_COIN_RATES } from './utils/coingecko';
 import { getLiveTslaQuote, DEFAULT_TSLA_QUOTE } from './utils/tsla';
 import { ADMIN_EMAIL } from './constants/admin';
-import { getPositionDisplayView, DEFAULT_YIELD_DISPLAY_POLICY } from './utils/positionDisplay';
+import { getPositionDisplayView, DEFAULT_YIELD_DISPLAY_POLICY, getLandingYieldPresentation, PLATFORM_PROJECTED_APY } from './utils/positionDisplay';
 
 const LANDING_IMAGES = {
   tradingTerminal: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=1200&q=80',
@@ -254,13 +254,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!firebaseUser) {
-      setYieldDisplayPolicy(DEFAULT_YIELD_DISPLAY_POLICY);
-      return;
-    }
     const unsub = subscribeYieldDisplayPolicy(setYieldDisplayPolicy);
     return unsub;
-  }, [firebaseUser]);
+  }, []);
 
   useEffect(() => {
     const bank = userData?.account.user_wire_bank;
@@ -623,6 +619,13 @@ export default function App() {
   ];
   const landingTickerRow = [...landingTickerItems, ...landingTickerItems];
 
+  const estDepositShares = calcAmount / tslaPrice;
+  const estDepositSharesDisplay = estDepositShares.toFixed(4);
+  const projectedAnnualYield = calcAmount * PLATFORM_PROJECTED_APY;
+  const projectedMonthlyYield = projectedAnnualYield / 12;
+  const fmtUsd = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const landingYield = getLandingYieldPresentation(yieldDisplayPolicy, tslaQuote.changePercent);
+
   // ─── Loading screen ───────────────────────────────────────────────────────
   if (authLoading) {
     return (
@@ -853,29 +856,47 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Yield Calculator Section */}
+              {/* Yield estimator — pre-auth platform preview (global policy, not per-user) */}
               <div className="bg-white border-y border-slate-100 py-12 px-4 md:px-8">
                 <div className="max-w-4xl mx-auto bg-slate-50 border border-slate-200/60 p-6 md:p-10 rounded-3xl shadow-xl">
                   <div className="space-y-6">
                     <div className="text-center space-y-2 select-none">
                       <h3 className="text-lg md:text-xl font-bold uppercase tracking-tight text-slate-900 font-sans">Projected Yield Estimator</h3>
                       <p className="text-xs text-slate-500 font-light leading-relaxed max-w-lg mx-auto">
-                        Simulate your capital growth. Estimate your TSLA fractional shares and projected dividend yields instantly.
+                        Platform-wide preview at live TSLA prices — what every client sees before and after opening an account.
                       </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono font-bold uppercase tracking-wide">
+                      <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700">
+                        TSLA ${tslaPrice.toFixed(2)}
+                      </span>
+                      <span className={`px-2.5 py-1 rounded-lg border ${
+                        landingYield.softenMarketBadge
+                          ? 'bg-slate-100 border-slate-200 text-slate-600'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      }`}>
+                        {landingYield.softenMarketBadge
+                          ? 'Market consolidating'
+                          : `${tslaQuote.changePercent >= 0 ? '+' : ''}${tslaQuote.changePercent.toFixed(2)}% today`}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-500">
+                        Min $5 crypto · $50 wire
+                      </span>
                     </div>
 
                     <div className="space-y-4">
                       <div className="flex justify-between items-center text-[10px] font-mono uppercase font-bold text-slate-700 select-none">
-                        <span>Allocation Principal</span>
+                        <span>Sample allocation</span>
                         <span className="text-xs font-sans font-black text-[#A81C24] bg-red-50 border border-red-100 px-3 py-1 rounded-lg">
-                          ${calcAmount.toLocaleString()} USD
+                          ${fmtUsd(calcAmount)} USD
                         </span>
                       </div>
                       <input
                         type="range"
-                        min="100"
+                        min="5"
                         max="25000"
-                        step="100"
+                        step="5"
                         value={calcAmount}
                         onChange={(e) => setCalcAmount(Number(e.target.value))}
                         className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#A81C24] focus:outline-none"
@@ -884,16 +905,39 @@ export default function App() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 border-t border-slate-200">
                       <div className="bg-white p-4 rounded-xl border border-slate-200/80">
-                        <span className="block text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest leading-none">Fractional TSLA Share Equity</span>
-                        <span className="block text-base font-black text-slate-800 mt-2">{(calcAmount / tslaPrice).toFixed(3)} Shares</span>
+                        <span className="block text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest leading-none">Fractional TSLA shares</span>
+                        <span className="block text-base font-black text-slate-800 mt-2 font-mono">{estDepositSharesDisplay}</span>
+                        <span className="block text-[10px] text-slate-400 mt-2">At live NASDAQ price · 4-decimal precision</span>
                       </div>
-                      <div className="bg-white p-4 rounded-xl border border-slate-200/80">
-                        <span className="block text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest leading-none">Est. Monthly Dividend Return</span>
-                        <span className="block text-base font-black text-emerald-600 mt-2">${(calcAmount * 0.148 / 12).toFixed(2)} USD</span>
+                      <div className={`p-4 rounded-xl border ${
+                        landingYield.isPreservationPreview
+                          ? 'bg-slate-50 border-slate-200/80'
+                          : 'bg-white border-emerald-200/60'
+                      }`}>
+                        <span className={`block text-[8px] font-mono font-bold uppercase tracking-widest leading-none ${
+                          landingYield.isPreservationPreview ? 'text-slate-600' : 'text-emerald-700'
+                        }`}>{landingYield.annualLabel}</span>
+                        <span className={`block text-base font-black mt-2 ${
+                          landingYield.isPreservationPreview ? 'text-slate-800' : 'text-emerald-600'
+                        }`}>${fmtUsd(projectedAnnualYield)}</span>
+                        <span className="block text-[10px] text-slate-400 mt-2">{landingYield.rateLabel}: {landingYield.rateDisplay}</span>
                       </div>
-                      <div className="bg-white p-4 rounded-xl border border-slate-200/80">
-                        <span className="block text-[8px] font-mono font-bold text-slate-400 uppercase tracking-widest leading-none">Est. Annualized Yield (14.8% APY)</span>
-                        <span className="block text-base font-black text-emerald-600 mt-2">${(calcAmount * 0.148).toFixed(2)} USD</span>
+                      <div className={`p-4 rounded-xl border ${
+                        landingYield.isPreservationPreview
+                          ? 'bg-slate-50 border-slate-200/80'
+                          : 'bg-white border-emerald-200/60'
+                      }`}>
+                        <span className={`block text-[8px] font-mono font-bold uppercase tracking-widest leading-none ${
+                          landingYield.isPreservationPreview ? 'text-slate-600' : 'text-emerald-700'
+                        }`}>{landingYield.monthlyLabel}</span>
+                        <span className={`block text-base font-black mt-2 ${
+                          landingYield.isPreservationPreview ? 'text-slate-800' : 'text-emerald-600'
+                        }`}>${fmtUsd(projectedMonthlyYield)}</span>
+                        <span className="block text-[10px] text-slate-400 mt-2">
+                          {landingYield.isPreservationPreview
+                            ? 'Yield preservation view while markets are soft'
+                            : 'Based on platform target yield model'}
+                        </span>
                       </div>
                     </div>
                   </div>

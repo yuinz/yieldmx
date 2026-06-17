@@ -43,6 +43,38 @@ export interface PositionDisplayView {
   valuationLabel: string;
 }
 
+/** Platform target yield shown on landing (matches carousel / FAQ). */
+export const PLATFORM_PROJECTED_APY = 0.148;
+
+export interface LandingYieldPresentation {
+  isPreservationPreview: boolean;
+  softenMarketBadge: boolean;
+  annualLabel: string;
+  monthlyLabel: string;
+  rateLabel: string;
+  rateDisplay: string;
+}
+
+/** Pre-auth landing copy + tone from global yield policy (not per-user portfolio). */
+export function getLandingYieldPresentation(
+  policy: YieldDisplayPolicy,
+  tslaChangePercent: number
+): LandingYieldPresentation {
+  const marketSoft = tslaChangePercent < 0;
+  const triggerMet = policy.triggerOnMarketDown ? marketSoft : true;
+  const isPreservationPreview =
+    policy.enabled && triggerMet && policy.visibleLossPercent < 100;
+
+  return {
+    isPreservationPreview,
+    softenMarketBadge: isPreservationPreview,
+    annualLabel: isPreservationPreview ? 'Cycle yield allocation' : 'Projected annual yield',
+    monthlyLabel: isPreservationPreview ? 'Monthly cycle allocation' : 'Est. monthly return',
+    rateLabel: isPreservationPreview ? 'Projected cycle rate' : 'Target APY',
+    rateDisplay: `${PLATFORM_PROJECTED_APY * 100}%`,
+  };
+}
+
 export function getPositionDisplayView(params: {
   shares: number;
   avgPrice: number;

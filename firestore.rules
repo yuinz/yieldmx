@@ -26,9 +26,9 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Yield display policy — clients read; admin writes
+    // Yield display policy — public read for landing preview; admin writes
     match /settings/yield_display {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if isAdmin();
     }
 
