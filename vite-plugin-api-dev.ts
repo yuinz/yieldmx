@@ -11,6 +11,7 @@ dotenv.config({ path: '.env.local' });
 dotenv.config();
 
 const API_ROUTES: Record<string, string> = {
+  '/api/diag': 'lib/handlers/diag.ts',
   '/api/contact-ticket': 'lib/handlers/contact-ticket.ts',
   '/api/create-invoice': 'lib/handlers/create-invoice.ts',
   '/api/execute-trade': 'lib/handlers/execute-trade.ts',
