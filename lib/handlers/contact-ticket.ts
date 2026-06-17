@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { adminDb } from '../_utils/firebaseAdmin';
-import { sendTelegramAdmin } from '../_utils/telegramAdmin';
+import { adminDb } from '../utils/firebaseAdmin';
+import { sendTelegramAdmin } from '../utils/telegramAdmin';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {

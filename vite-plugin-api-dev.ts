@@ -68,7 +68,7 @@ async function handleApiRequest(
   }
 
   try {
-    const abs = path.resolve(process.cwd(), 'api/[...path].ts'); // single entry, utils in _utils/_handlers (Vercel ignores _ prefix)
+    const abs = path.resolve(process.cwd(), 'api/[...path].ts');
     const mod = await server.ssrLoadModule(abs);
     const handler = mod.default as (req: VercelRequest, res: VercelResponse) => Promise<void>;
 
