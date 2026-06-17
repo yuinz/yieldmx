@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { auth, signInWithGoogle } from './utils/firebase';
+import { auth, signInWithGoogle, signUpWithEmail, signInWithEmail } from './utils/firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { YieldMaxLogo } from './components/YieldMaxLogo';
 import {
@@ -176,6 +176,8 @@ export default function App() {
   const [onboardingDob, setOnboardingDob] = useState('');
   const [onboardingAddress, setOnboardingAddress] = useState('');
   const [onboardingSsn, setOnboardingSsn] = useState('');
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
+  const [onboardingLoading, setOnboardingLoading] = useState(false);
 
   // ── Login form ────────────────────────────────────────────────────────────
   const [loginEmail, setLoginEmail] = useState('');
@@ -328,6 +330,58 @@ export default function App() {
       setLoginErrorMessage('Google sign-in failed. Please try again.');
     } finally {
       setLoginIsLoading(false);
+    }
+  };
+
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loginEmail.trim() || !loginPassword.trim()) return;
+    setLoginIsLoading(true);
+    setLoginErrorMessage(null);
+    try {
+      await signInWithEmail(loginEmail.trim(), loginPassword);
+      // Auth state listener will route to dashboard automatically
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        setLoginErrorMessage('Invalid email or password. Please try again.');
+      } else if (code === 'auth/too-many-requests') {
+        setLoginErrorMessage('Too many failed attempts. Please try again later.');
+      } else {
+        setLoginErrorMessage('Sign-in failed. Please check your credentials.');
+      }
+    } finally {
+      setLoginIsLoading(false);
+    }
+  };
+
+  const handleEmailSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onboardingEmail.trim() || !onboardingPassword) return;
+    if (onboardingPassword.length < 6) {
+      setOnboardingError('Password must be at least 6 characters.');
+      return;
+    }
+    setOnboardingLoading(true);
+    setOnboardingError(null);
+    try {
+      const displayName = `${onboardingFirstName} ${onboardingLastName}`.trim();
+      const user = await signUpWithEmail(onboardingEmail.trim(), onboardingPassword, displayName);
+      await initUserData(user.uid, displayName);
+      setCurrentPage('dashboard');
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/email-already-in-use') {
+        setOnboardingError('An account with this email already exists. Please log in.');
+      } else if (code === 'auth/invalid-email') {
+        setOnboardingError('Please enter a valid email address.');
+      } else if (code === 'auth/weak-password') {
+        setOnboardingError('Password must be at least 6 characters.');
+      } else {
+        setOnboardingError('Account creation failed. Please try again.');
+      }
+    } finally {
+      setOnboardingLoading(false);
     }
   };
 
@@ -1221,8 +1275,14 @@ export default function App() {
                 </p>
               </div>
               <div className="p-6 space-y-4">
+                {onboardingError && (
+                  <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
+                    className="bg-rose-50 border border-rose-200 text-rose-700 text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0" />{onboardingError}
+                  </motion.div>
+                )}
                 {onboardingStep === 1 && (
-                  <form onSubmit={(e) => { e.preventDefault(); setOnboardingStep(2); }} className="space-y-4">
+                  <form onSubmit={(e) => { e.preventDefault(); setOnboardingError(null); setOnboardingStep(2); }} className="space-y-4">
                     <div className="grid grid-cols-2 gap-3.5">
                       <div className="space-y-1">
                         <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">First Name</label>
@@ -1233,38 +1293,52 @@ export default function App() {
                         <input type="text" required placeholder="Doe" value={onboardingLastName} onChange={(e) => setOnboardingLastName(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
                       </div>
                     </div>
-                    <input type="email" required placeholder="name@example.com" value={onboardingEmail} onChange={(e) => setOnboardingEmail(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
-                    <div className="relative">
-                      <input type={onboardingShowPassword ? 'text' : 'password'} required placeholder="••••••••" value={onboardingPassword} onChange={(e) => setOnboardingPassword(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors font-mono" />
-                      <button type="button" onClick={() => setOnboardingShowPassword(p => !p)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-blue-500 font-bold">{onboardingShowPassword ? 'Hide' : 'Show'}</button>
+                    <div className="space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Email Address</label>
+                      <input type="email" required placeholder="name@example.com" value={onboardingEmail} onChange={(e) => setOnboardingEmail(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
                     </div>
-                    <button type="submit" className="w-full py-3.5 bg-black hover:bg-slate-900 text-white font-black rounded-full text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer">Continue</button>
+                    <div className="space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Password</label>
+                      <div className="relative">
+                        <input type={onboardingShowPassword ? 'text' : 'password'} required placeholder="At least 6 characters" value={onboardingPassword} onChange={(e) => setOnboardingPassword(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors font-mono pr-12" />
+                        <button type="button" onClick={() => setOnboardingShowPassword(p => !p)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-blue-500 font-bold cursor-pointer">{onboardingShowPassword ? 'Hide' : 'Show'}</button>
+                      </div>
+                    </div>
+                    <button type="submit" className="w-full py-3.5 bg-[#A81C24] hover:bg-red-800 text-white font-black rounded-xl text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer">Continue</button>
                     <div className="text-center pt-2">
                       <span className="text-slate-400 text-xs">Already have an account? </span>
-                      <button type="button" onClick={() => { setCurrentPage('login'); setLoginErrorMessage(''); }} className="text-blue-600 hover:text-blue-700 text-xs font-bold underline cursor-pointer">Log In</button>
+                      <button type="button" onClick={() => { setCurrentPage('login'); setLoginErrorMessage(null); }} className="text-[#A81C24] hover:text-red-700 text-xs font-bold underline cursor-pointer">Log In</button>
                     </div>
                   </form>
                 )}
                 {onboardingStep === 2 && (
-                  <form onSubmit={(e) => { e.preventDefault(); setCurrentPage('dashboard'); }} className="space-y-4">
-                    <input type="text" required placeholder="DD / MM / YYYY" value={onboardingDob} onChange={(e) => setOnboardingDob(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
-                    <input type="text" required placeholder="Street, City, Postal Code" value={onboardingAddress} onChange={(e) => setOnboardingAddress(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
-                    <input type="text" required placeholder="___ - __ - ____" value={onboardingSsn} onChange={(e) => setOnboardingSsn(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors font-mono" />
+                  <form onSubmit={handleEmailSignup} className="space-y-4">
+                    <div className="space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Date of Birth</label>
+                      <input type="text" required placeholder="DD / MM / YYYY" value={onboardingDob} onChange={(e) => setOnboardingDob(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Residential Address</label>
+                      <input type="text" required placeholder="Street, City, Postal Code" value={onboardingAddress} onChange={(e) => setOnboardingAddress(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors" />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">SSN / Tax ID</label>
+                      <input type="text" required placeholder="___ - __ - ____" value={onboardingSsn} onChange={(e) => setOnboardingSsn(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 bg-white text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] transition-colors font-mono" />
+                    </div>
                     <div className="flex gap-2 pt-2">
-                      <button type="button" onClick={() => setOnboardingStep(1)} className="w-1/3 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-full text-xs transition-colors cursor-pointer">Back</button>
-                      <button type="submit" className="flex-1 py-3.5 bg-black hover:bg-slate-900 text-white font-black rounded-full text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer">Complete Setup</button>
+                      <button type="button" onClick={() => setOnboardingStep(1)} className="w-1/3 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer">Back</button>
+                      <button type="submit" disabled={onboardingLoading} className="flex-1 py-3.5 bg-[#A81C24] hover:bg-red-800 text-white font-black rounded-xl text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2">
+                        {onboardingLoading ? <><RefreshCw className="h-3.5 w-3.5 animate-spin" /><span>Creating Account...</span></> : 'Complete Setup'}
+                      </button>
                     </div>
                   </form>
                 )}
-
               </div>
             </div>
           </div>
 
           <div className="bg-white/95 backdrop-blur-md border-t border-slate-200 py-4 px-6 fixed bottom-0 inset-x-0 z-40 flex items-center justify-between shadow-2xl">
             <span className="text-[11px] font-mono text-slate-500 font-semibold">SEC Registered Reg T partner: <strong className="text-slate-800">tslatrade.co.uk</strong></span>
-            <button onClick={() => { if (onboardingStep < 2) setOnboardingStep(s => s + 1); else setCurrentPage('dashboard'); }}
-              className="px-6 py-2.5 bg-black hover:bg-slate-900 text-white text-xs font-black uppercase rounded-full shadow-md transition-all cursor-pointer font-sans">Open an account now</button>
           </div>
         </div>
       )}
@@ -1273,9 +1347,9 @@ export default function App() {
       {/* LOGIN                                                               */}
       {/* ================================================================= */}
       {currentPage === 'login' && (
-        <div className="min-h-screen flex flex-col bg-slate-50 pb-20 justify-center items-center">
+        <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-50 to-slate-100 pb-20 justify-center items-center">
           <header className="fixed top-0 inset-x-0 z-40 bg-white border-b border-slate-200 px-4 md:px-8 py-4 flex items-center justify-between select-none font-sans">
-            <button onClick={() => setCurrentPage('landing')} className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-600 hover:text-emerald-800 uppercase cursor-pointer"><span>➔</span><span>Back to Landing</span></button>
+            <button onClick={() => setCurrentPage('landing')} className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-600 hover:text-emerald-800 uppercase cursor-pointer"><span>➔</span><span>Back</span></button>
             <div className="flex items-center gap-2">
               <YieldMaxLogo className="h-7 w-7 shrink-0 drop-shadow-[0_1px_5px_rgba(239,68,68,0.25)]" />
               <span className="font-sans font-black text-xs tracking-tight uppercase text-slate-900">YieldMax FX</span>
@@ -1285,28 +1359,69 @@ export default function App() {
 
           <div className="mt-20 w-full max-w-sm px-4">
             <div className="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden font-sans">
-              <div className="p-6 border-b border-slate-100 bg-slate-50/50 select-none">
-                <h2 className="text-xl font-black text-slate-900 tracking-tight uppercase">Sign In</h2>
-                <p className="text-xs text-slate-500 font-light mt-1">Access your YieldMax FX portfolio.</p>
+              <div className="p-7 border-b border-slate-100 bg-gradient-to-br from-slate-50 to-white select-none">
+                <h2 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Welcome Back</h2>
+                <p className="text-xs text-slate-500 font-light mt-1">Sign in to access your portfolio.</p>
               </div>
-              <div className="p-6 space-y-4">
+              <div className="p-7 space-y-4">
                 {loginErrorMessage && (
-                  <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs px-3 py-2 rounded-xl flex items-center gap-2">
+                  <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
+                    className="bg-rose-50 border border-rose-200 text-rose-700 text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 shrink-0" />{loginErrorMessage}
-                  </div>
+                  </motion.div>
                 )}
+
+                {/* Email / Password Form */}
+                <form onSubmit={handleEmailLogin} className="space-y-3">
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Email Address</label>
+                    <input
+                      type="email" required autoComplete="email"
+                      placeholder="you@example.com"
+                      value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)}
+                      className="w-full px-3.5 py-3 border border-slate-200 bg-slate-50 text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] focus:ring-1 focus:ring-[#A81C24]/20 transition-all"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono">Password</label>
+                    <div className="relative">
+                      <input
+                        type={showLoginPassword ? 'text' : 'password'} required autoComplete="current-password"
+                        placeholder="••••••••"
+                        value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)}
+                        className="w-full px-3.5 py-3 border border-slate-200 bg-slate-50 text-slate-900 rounded-xl text-xs focus:outline-none focus:border-[#A81C24] focus:ring-1 focus:ring-[#A81C24]/20 transition-all font-mono pr-12"
+                      />
+                      <button type="button" onClick={() => setShowLoginPassword(p => !p)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-blue-500 font-bold hover:text-blue-700 cursor-pointer">
+                        {showLoginPassword ? 'Hide' : 'Show'}
+                      </button>
+                    </div>
+                  </div>
+                  <button type="submit" disabled={loginIsLoading}
+                    className="w-full py-3.5 bg-[#A81C24] hover:bg-red-800 text-white font-black rounded-xl text-xs uppercase tracking-widest transition-all shadow-md cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 mt-1">
+                    {loginIsLoading ? <><RefreshCw className="h-3.5 w-3.5 animate-spin" /><span>Signing in...</span></> : 'Sign In'}
+                  </button>
+                </form>
+
+                {/* Divider */}
+                <div className="flex items-center gap-3 my-1">
+                  <div className="flex-1 h-px bg-slate-200" />
+                  <span className="text-[10px] font-mono font-bold text-slate-400 uppercase">or</span>
+                  <div className="flex-1 h-px bg-slate-200" />
+                </div>
+
+                {/* Google Sign In */}
                 <button type="button" onClick={handleGoogleLogin} disabled={loginIsLoading}
                   className="w-full py-3 border border-slate-200 bg-white hover:bg-slate-50 rounded-xl flex items-center justify-center gap-3 text-xs font-bold text-slate-700 transition-colors cursor-pointer shadow-sm disabled:opacity-50">
-                  {loginIsLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : (
-                    <div className="flex items-center gap-0.5 font-black text-base">
-                      <span className="text-blue-500">G</span><span className="text-red-500">o</span><span className="text-amber-400">o</span><span className="text-blue-500">g</span><span className="text-green-500">l</span><span className="text-red-500">e</span>
-                    </div>
-                  )}
-                  <span>{loginIsLoading ? 'Signing in...' : 'Sign in with Google'}</span>
+                  <div className="flex items-center gap-0.5 font-black text-base">
+                    <span className="text-blue-500">G</span><span className="text-red-500">o</span><span className="text-amber-400">o</span><span className="text-blue-500">g</span><span className="text-green-500">l</span><span className="text-red-500">e</span>
+                  </div>
+                  <span>Continue with Google</span>
                 </button>
-                <div className="text-center">
+
+                <div className="text-center pt-1">
                   <span className="text-slate-400 text-xs">No account? </span>
-                  <button type="button" onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }} className="text-blue-600 hover:text-blue-700 text-xs font-bold underline cursor-pointer">Get Started</button>
+                  <button type="button" onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }} className="text-[#A81C24] hover:text-red-700 text-xs font-bold underline cursor-pointer">Get Started Free</button>
                 </div>
               </div>
             </div>
@@ -1379,20 +1494,45 @@ export default function App() {
                 <AnimatePresence>
                   {isMobileSidebarOpen && (
                     <>
-                      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} exit={{ opacity: 0 }}
+                      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.55 }} exit={{ opacity: 0 }}
                         onClick={() => setIsMobileSidebarOpen(false)} className="fixed inset-0 bg-black z-50 lg:hidden cursor-pointer" />
                       <motion.aside initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}
-                        transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-                        className="fixed inset-y-0 left-0 w-72 bg-slate-50 border-r border-slate-200 shadow-2xl z-55 p-5 flex flex-col gap-4 lg:hidden select-none">
-                        <div className="flex items-center justify-between pb-4 border-b border-slate-200">
-                          <div className="flex items-center gap-2">
-                            <YieldMaxLogo className="h-8 w-8 shrink-0 drop-shadow-[0_1px_5px_rgba(239,68,68,0.25)]" />
-                            <span className="font-sans font-black text-xs tracking-tight block uppercase text-slate-900">YieldMax FX</span>
+                        transition={{ type: 'spring', damping: 28, stiffness: 230 }}
+                        className="fixed inset-y-0 left-0 w-[280px] bg-white shadow-2xl z-[55] flex flex-col lg:hidden select-none overflow-hidden rounded-r-3xl">
+                        {/* Sidebar Brand Header - Red, matches desktop */}
+                        <div className="bg-[#A81C24] px-5 h-[60px] flex items-center justify-between shrink-0 shadow-md">
+                          <div className="flex items-center gap-2.5">
+                            <YieldMaxLogo className="h-8 w-8 shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.25)]" />
+                            <div className="min-w-0">
+                              <span className="font-sans font-black text-sm tracking-tight block uppercase text-white leading-none">YieldMax FX</span>
+                              <span className="text-[8px] font-mono tracking-widest text-red-200/80 font-medium uppercase block leading-none mt-0.5">High-Yield Stocks</span>
+                            </div>
                           </div>
-                          <button type="button" onClick={() => setIsMobileSidebarOpen(false)} className="p-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+                          <button type="button" onClick={() => setIsMobileSidebarOpen(false)}
+                            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer">
+                            <X className="h-4 w-4" />
+                          </button>
                         </div>
-                        <div className="flex-1 overflow-y-auto pt-2">
+
+                        {/* Nav content */}
+                        <div className="flex-1 overflow-y-auto">
                           <DashboardSidebar complianceStatus={act.compliance_status} onLogout={handleLogout} />
+                        </div>
+
+                        {/* Portfolio snapshot footer */}
+                        <div className="border-t border-slate-100 px-4 py-3 bg-slate-50 shrink-0">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <span className="block text-[9px] font-mono font-bold text-slate-400 uppercase tracking-wider">Net Portfolio</span>
+                              <strong className="block text-sm font-mono font-black text-slate-900">${currentPortfolioTotalValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                            </div>
+                            <div className={`text-right ${currentTotalReturn >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                              <span className="block text-[9px] font-mono font-bold uppercase tracking-wider opacity-70">Total P&L</span>
+                              <strong className="block text-sm font-mono font-black">
+                                {currentTotalReturn >= 0 ? '+' : ''}{currentTotalReturn.toFixed(2)}
+                              </strong>
+                            </div>
+                          </div>
                         </div>
                       </motion.aside>
                     </>

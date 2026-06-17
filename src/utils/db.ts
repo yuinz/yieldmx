@@ -33,21 +33,21 @@ const DEFAULT_ACCOUNT: Omit<Account, 'id'> = {
   clearing_account_id: 'clg_partner_ch_00192',
   compliance_status: 'APPROVED',
   balances: {
-    cash_settled: 9080.20,
-    buying_power: 9080.20,
+    cash_settled: 0,
+    buying_power: 0,
     pending_deposits: 0,
   },
   connected_bank: {
-    id: 'bank-1',
-    name: 'Chase Online',
-    mask: '•••• 4291',
-    type: 'Checking',
+    id: '',
+    name: '',
+    mask: '',
+    type: '',
   },
 };
 
 const DEFAULT_PORTFOLIO: Portfolio = {
-  tsla_shares: 15.9452,
-  avg_price: 195.00,
+  tsla_shares: 0,
+  avg_price: 0,
 };
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -66,30 +66,15 @@ export interface UserData {
 
 // ─── Initialise a new user document if it doesn't exist ──────────────────────
 
-export async function initUserData(uid: string): Promise<void> {
+export async function initUserData(uid: string, displayName?: string): Promise<void> {
   const accountRef = doc(db, 'users', uid, 'data', 'account');
   const snap = await getDoc(accountRef);
   if (snap.exists()) return; // Already initialised
 
-  const batch: Promise<void>[] = [
-    setDoc(accountRef, { id: uid, ...DEFAULT_ACCOUNT }),
+  await Promise.all([
+    setDoc(accountRef, { id: uid, display_name: displayName ?? '', ...DEFAULT_ACCOUNT }),
     setDoc(doc(db, 'users', uid, 'data', 'portfolio'), DEFAULT_PORTFOLIO),
-  ];
-
-  // Seed one starting transaction
-  const txRef = collection(db, 'users', uid, 'transactions');
-  batch.push(
-    addDoc(txRef, {
-      account_id: uid,
-      type: 'DEPOSIT',
-      amount: 1000.00,
-      status: 'SETTLED',
-      timestamp: new Date('2026-06-10T14:30:00.000Z').toISOString(),
-      bankToken: 'bank-1',
-    } satisfies Omit<Transaction, 'id'>).then(() => {})
-  );
-
-  await Promise.all(batch);
+  ]);
 }
 
 // ─── Real-time listener — returns an unsubscribe fn ──────────────────────────
