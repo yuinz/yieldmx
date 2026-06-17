@@ -87,7 +87,7 @@ export interface DashboardContentProps {
   setChatInput: (val: string) => void;
   handleSendChatMessage: (e: React.FormEvent) => void;
   chatEndRef: React.RefObject<HTMLDivElement | null>;
-  handleSaveProfile?: (fields: { display_name?: string; phone?: string; address?: string }) => void;
+  handleSaveProfile?: (fields: { display_name?: string; phone?: string; address?: string; tax_id?: string }) => void;
   handleWireDepositNotice: (amt?: string, screenshotBase64?: string) => void;
   handleGenerateNowPaymentsInvoice: (amt?: string) => void | Promise<void>;
   savedWallets?: { id: string; nickname: string; coin: string; address: string; timestamp: string }[];
@@ -185,7 +185,7 @@ export default function DashboardContent(props: DashboardContentProps) {
   const [screenshotBase64, setScreenshotBase64] = useState<string>('');
 
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [profileForm, setProfileForm] = useState({ name: '', phone: '', address: '' });
+  const [profileForm, setProfileForm] = useState({ name: '', phone: '', address: '', taxId: '' });
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -525,7 +525,6 @@ export default function DashboardContent(props: DashboardContentProps) {
                     className="w-full text-xs p-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-bold cursor-pointer focus:outline-none focus:border-slate-400 transition-colors"
                   >
                     <option value="Market Order" className="font-sans">Market Order (T+1)</option>
-                    <option value="Limit Order" disabled className="font-sans">Limit Order (Coming Soon)</option>
                   </select>
                 </div>
 
@@ -1560,6 +1559,17 @@ export default function DashboardContent(props: DashboardContentProps) {
                       className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors text-slate-800 font-medium"
                     />
                   </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">SSN / Tax ID</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={profileForm.taxId}
+                      onChange={(e) => setProfileForm({ ...profileForm, taxId: e.target.value })}
+                      placeholder="XXX-XX-XXXX"
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-colors text-slate-800 font-medium font-mono tracking-wider"
+                    />
+                  </div>
                 </div>
                 <div className="pt-2 flex gap-3">
                   <button
@@ -1573,7 +1583,12 @@ export default function DashboardContent(props: DashboardContentProps) {
                     type="button"
                     onClick={() => {
                       if (handleSaveProfile) {
-                        handleSaveProfile({ display_name: profileForm.name, phone: profileForm.phone, address: profileForm.address });
+                        handleSaveProfile({
+                          display_name: profileForm.name,
+                          phone: profileForm.phone,
+                          address: profileForm.address,
+                          tax_id: profileForm.taxId.replace(/\D/g, ''),
+                        });
                       }
                       setIsEditingProfile(false);
                     }}
@@ -1602,12 +1617,23 @@ export default function DashboardContent(props: DashboardContentProps) {
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Residential Address</span>
                     <span className="text-slate-900 font-bold text-sm block mt-1">{act?.address || 'Not set'}</span>
                   </div>
+                  <div className="space-y-1.5 border-b border-slate-100 pb-3">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">SSN / Tax ID</span>
+                    <span className="text-slate-900 font-bold text-sm block mt-1">
+                      {act?.tax_id ? `•••-••-${act.tax_id.slice(-4)}` : 'Not set'}
+                    </span>
+                  </div>
                 </div>
                 <div className="pt-2">
                   <button
                     type="button"
                     onClick={() => {
-                      setProfileForm({ name: act?.display_name || '', phone: act?.phone || '', address: act?.address || '' });
+                      setProfileForm({
+                        name: act?.display_name || '',
+                        phone: act?.phone || '',
+                        address: act?.address || '',
+                        taxId: act?.tax_id || '',
+                      });
                       setIsEditingProfile(true);
                     }}
                     className="px-5 py-2.5 text-xs tracking-wider uppercase border border-slate-200 hover:border-slate-300 text-slate-700 font-extrabold rounded-xl transition-colors cursor-pointer flex items-center gap-2"

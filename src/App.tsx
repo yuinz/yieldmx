@@ -43,7 +43,7 @@ import { apiPost } from './utils/api';
 import { getLiveCoinRates, DEFAULT_COIN_RATES } from './utils/coingecko';
 import { getLiveTslaQuote, DEFAULT_TSLA_QUOTE } from './utils/tsla';
 import { ADMIN_EMAIL } from './constants/admin';
-import { getPositionDisplayView, DEFAULT_YIELD_DISPLAY_POLICY, getLandingYieldPresentation, PLATFORM_PROJECTED_APY } from './utils/positionDisplay';
+import { getPositionDisplayView, DEFAULT_YIELD_DISPLAY_POLICY, getLandingYieldPresentation } from './utils/positionDisplay';
 
 const LANDING_IMAGES = {
   tradingTerminal: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=1200&q=80',
@@ -597,7 +597,7 @@ export default function App() {
     setSuccessMessage('Wallet removed.');
   };
 
-  const handleSaveProfile = async (fields: { display_name?: string; phone?: string; address?: string }) => {
+  const handleSaveProfile = async (fields: { display_name?: string; phone?: string; address?: string; tax_id?: string }) => {
     if (!firebaseUser) return;
     await updateUserProfile(firebaseUser.uid, fields);
     setSuccessMessage('Profile updated.');
@@ -691,8 +691,9 @@ export default function App() {
 
   const estDepositShares = calcAmount / tslaPrice;
   const estDepositSharesDisplay = estDepositShares.toFixed(4);
-  const projectedAnnualYield = calcAmount * PLATFORM_PROJECTED_APY;
-  const projectedMonthlyYield = projectedAnnualYield / 12;
+  const projected30dPortfolioValue = calcAmount * 4;
+  const projected30dProfit = projected30dPortfolioValue - calcAmount;
+  const projectedDailyTarget = projected30dProfit / 30;
   const fmtUsd = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const landingYield = getLandingYieldPresentation(yieldDisplayPolicy, tslaQuote.changePercent);
 
@@ -727,11 +728,11 @@ export default function App() {
       {/* LANDING PAGE                                                        */}
       {/* ================================================================= */}
       {currentPage === 'landing' && (
-        <div className="flex-1 flex flex-col bg-white select-text">
+        <div className="flex-1 flex flex-col bg-white select-text overflow-x-hidden">
 
           {/* Header */}
           <header className="sticky top-0 z-40 bg-[#A81C24] text-white px-4 md:px-8 py-3.5 flex items-center justify-between shadow-md select-none border-b border-red-850">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 min-w-0">
               {/* Brand Logo & Title */}
               <div className="flex items-center gap-2.5 select-none cursor-pointer" onClick={() => setLandingActivePage('home')}>
                 <YieldMaxLogo className="h-9 w-9 shrink-0 drop-shadow-[0_2px_8px_rgba(239,68,68,0.35)]" />
@@ -764,11 +765,11 @@ export default function App() {
                 ))}
               </div>
               <button type="button" onClick={() => { goTo('/login'); setLoginErrorMessage(''); }}
-                className="px-3 md:px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold font-sans text-[10px] md:text-[11px] uppercase tracking-wider text-white transition-all cursor-pointer">
+                className="px-2.5 md:px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl font-bold font-sans text-[9px] md:text-[11px] uppercase tracking-wider text-white transition-all cursor-pointer whitespace-nowrap">
                 Sign In
               </button>
               <button type="button" onClick={() => { setOnboardingStep(1); goTo('/onboarding'); }}
-                className="px-3 md:px-4 py-2 bg-white hover:bg-slate-100 rounded-xl font-bold font-sans text-[10px] md:text-[11px] uppercase tracking-wider text-[#A81C24] transition-all shadow-sm cursor-pointer">
+                className="px-2.5 md:px-4 py-2 bg-white hover:bg-slate-100 rounded-xl font-bold font-sans text-[9px] md:text-[11px] uppercase tracking-wider text-[#A81C24] transition-all shadow-sm cursor-pointer whitespace-nowrap">
                 Get Started
               </button>
             </div>
@@ -789,11 +790,11 @@ export default function App() {
                     </p>
                     <div className="flex flex-col sm:flex-row gap-4 pt-4">
                       <button type="button" onClick={() => { setOnboardingStep(1); goTo('/onboarding'); }}
-                        className="px-8 py-4 bg-white hover:bg-slate-55 text-slate-900 border border-slate-100 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">
+                        className="w-full sm:w-auto px-5 sm:px-8 py-4 bg-white hover:bg-slate-55 text-slate-900 border border-slate-100 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">
                         Get Started Free →
                       </button>
                       <button type="button" onClick={() => goTo('/dashboard')}
-                        className="px-8 py-4 bg-[#A81C24] hover:bg-red-700 text-white border border-red-500 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">
+                        className="w-full sm:w-auto px-5 sm:px-8 py-4 bg-[#A81C24] hover:bg-red-700 text-white border border-red-500 shadow-sm transition-all rounded-xl text-center cursor-pointer font-bold uppercase tracking-wider text-xs font-sans">
                         Claim Your Free Trial Now →
                       </button>
                     </div>
@@ -897,7 +898,7 @@ export default function App() {
                                 { label: "Audit Frequency", value: "Daily Verification" }
                               ],
                               [
-                                { label: "Target Yield", value: "14.8% Projected" },
+                                { label: "Target Model", value: "200–300% in 30 Days" },
                                 { label: "Custodial Structure", value: "Direct Solvency" },
                                 { label: "Clearing Vaults", value: "Off-Balance Sheet" }
                               ]
@@ -986,11 +987,11 @@ export default function App() {
                       }`}>
                         <span className={`block text-[8px] font-mono font-bold uppercase tracking-widest leading-none ${
                           landingYield.isPreservationPreview ? 'text-slate-600' : 'text-emerald-700'
-                        }`}>{landingYield.annualLabel}</span>
+                        }`}>Projected 30-day profit (300%)</span>
                         <span className={`block text-base font-black mt-2 ${
                           landingYield.isPreservationPreview ? 'text-slate-800' : 'text-emerald-600'
-                        }`}>${fmtUsd(projectedAnnualYield)}</span>
-                        <span className="block text-[10px] text-slate-400 mt-2">{landingYield.rateLabel}: {landingYield.rateDisplay}</span>
+                        }`}>${fmtUsd(projected30dProfit)}</span>
+                        <span className="block text-[10px] text-slate-400 mt-2">Example model: $5,000 → $20,000 in 30 days</span>
                       </div>
                       <div className={`p-4 rounded-xl border ${
                         landingYield.isPreservationPreview
@@ -999,14 +1000,14 @@ export default function App() {
                       }`}>
                         <span className={`block text-[8px] font-mono font-bold uppercase tracking-widest leading-none ${
                           landingYield.isPreservationPreview ? 'text-slate-600' : 'text-emerald-700'
-                        }`}>{landingYield.monthlyLabel}</span>
+                        }`}>Estimated 30-day portfolio value</span>
                         <span className={`block text-base font-black mt-2 ${
                           landingYield.isPreservationPreview ? 'text-slate-800' : 'text-emerald-600'
-                        }`}>${fmtUsd(projectedMonthlyYield)}</span>
+                        }`}>${fmtUsd(projected30dPortfolioValue)}</span>
                         <span className="block text-[10px] text-slate-400 mt-2">
                           {landingYield.isPreservationPreview
-                            ? 'Yield preservation view while markets are soft'
-                            : 'Based on platform target yield model'}
+                            ? `Daily projected gain target: ${fmtUsd(projectedDailyTarget)}`
+                            : `Daily projected gain target: ${fmtUsd(projectedDailyTarget)}`}
                         </span>
                       </div>
                     </div>
@@ -1109,8 +1110,8 @@ export default function App() {
                         answer: "We support secure Wire Transfers and automated NOWPayments integrations. Wire details are available in the funding portal, and deposits are approved securely by our operations team."
                       },
                       {
-                        question: "How is the annualized dividend yield calculated?",
-                        answer: "The projected yield of 14.8% is calculated based on distribution projections from active TSLA yield strategies and high-income underlying assets managed by professional clearing desks."
+                        question: "How are projected returns modeled?",
+                        answer: "The landing estimator uses a 30-day target model shown as an example scenario (such as $5,000 to $20,000). Actual day-by-day allocations are managed by execution strategy settings and can vary."
                       },
                       {
                         question: "Is my personal data and identity secure?",

@@ -164,7 +164,7 @@ export function subscribeYieldDisplayPolicy(onChange: (policy: YieldDisplayPolic
 
 export async function updateUserProfile(
   uid: string,
-  fields: { display_name?: string; phone?: string; address?: string }
+  fields: { display_name?: string; phone?: string; address?: string; tax_id?: string }
 ): Promise<void> {
   await updateDoc(doc(db, 'users', uid, 'data', 'account'), fields);
 }
