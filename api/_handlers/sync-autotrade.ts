@@ -74,7 +74,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      const cycleComplete = updatedDays.every((d) => d.date <= today && d.credited);
+      const cycleComplete = updatedDays.every((d) => d.date <= plan.endDate ? d.credited : true);
       tx.set(
         autotradeRef,
         {

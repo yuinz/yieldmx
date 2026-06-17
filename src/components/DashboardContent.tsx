@@ -33,7 +33,7 @@ import { compressImage } from '../utils/telegram';
 import { linkGoogleToCurrentUser, getFirebaseAuthErrorMessage } from '../utils/firebase';
 import { getPositionDisplayView } from '../utils/positionDisplay';
 import {
-  getAutoTradeProjectedElapsed,
+  getAutoTradeRealized,
   getAutoTradeTodayEntry,
   isActiveAutoTradeCycle,
   todayIsoDate,
@@ -273,7 +273,8 @@ export default function DashboardContent(props: DashboardContentProps) {
   const autoElapsed = autoDays.filter((d) => d.date <= todayIso);
   const autoTodayEntry = getAutoTradeTodayEntry(autoTradePlan, todayIso);
   const autoDayNumber = autoTodayEntry ? autoTodayEntry.day : Math.min(autoElapsed.length, autoDays.length);
-  const autoRealized = getAutoTradeProjectedElapsed(autoTradePlan, todayIso);
+  // Use only actually-credited amounts for display so the UI matches the real balance.
+  const autoRealized = getAutoTradeRealized(autoTradePlan, todayIso);
   const autoTargetProfit = autoTradePlan?.targetProfit ?? 0;
   const autoProgressPct = autoTargetProfit > 0
     ? Math.min(100, Math.max(0, (autoRealized / autoTargetProfit) * 100))
@@ -677,6 +678,15 @@ export default function DashboardContent(props: DashboardContentProps) {
                     </div>
                   </div>
                 </div>
+
+                {activeExecuteTab === 'SELL' && autoTradeActive && (
+                  <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-3">
+                    <span className="text-amber-500 mt-px shrink-0">⚠</span>
+                    <p className="text-[11px] text-amber-800 leading-snug font-medium">
+                      Your position is currently managed by AutoTrade. Selling shares will reduce the capital allocated to your active cycle.
+                    </p>
+                  </div>
+                )}
 
                 <div>
                   <div className="flex items-center justify-between mb-2">

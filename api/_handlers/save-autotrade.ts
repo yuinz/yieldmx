@@ -4,6 +4,7 @@ import { verifyAuth, AuthError } from '../_utils/verifyAuth';
 import {
   buildAutoTradePlan,
   isActiveCycle,
+  getUncreditedElapsedDays,
   todayIsoDate,
   type AutoTradePlan,
 } from '../_utils/autotrade';
@@ -39,11 +40,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const existing = autotradeSnap.exists ? (autotradeSnap.data() as AutoTradePlan) : null;
 
       if (!enabled) {
-        tx.set(
-          autotradeRef,
-          { enabled: false, updatedAt: now },
-          { merge: true }
-        );
+        // Credit any uncredited elapsed days before disabling so no profits are lost.
+        if (autotradeSnap.exists) {
+          const plan = autotradeSnap.data() as AutoTradePlan;
+          const uncredited = getUncreditedElapsedDays(plan, today);
+          if (uncredited.length > 0 && accountSnap.exists) {
+            const acc = accountSnap.data()!;
+            const bal = acc.balances || { cash_settled: 0, buying_power: 0 };
+            const creditTotal = Math.round(uncredited.reduce((s, d) => s + d.projectedProfit, 0) * 100) / 100;
+            tx.update(accountRef, {
+              'balances.cash_settled': (bal.cash_settled || 0) + creditTotal,
+              'balances.buying_power': (bal.buying_power || 0) + creditTotal,
+            });
+            const updatedDays = plan.days.map((d) =>
+              uncredited.some((u) => u.day === d.day)
+                ? { ...d, credited: true, status: 'COMPLETED' as const }
+                : d
+            );
+            for (const day of uncredited) {
+              const txRef = adminDb.collection(`users/${uid}/transactions`).doc();
+              tx.set(txRef, {
+                account_id: uid,
+                type: 'DEPOSIT',
+                amount: day.projectedProfit,
+                status: 'SETTLED',
+                timestamp: now,
+                bankToken: `autotrade-yield-d${day.day}`,
+              });
+            }
+            tx.set(autotradeRef, { days: updatedDays, enabled: false, updatedAt: now }, { merge: true });
+            return { message: `AutoTrade turned off. $${creditTotal.toFixed(2)} of pending yield credited.` };
+          }
+        }
+        tx.set(autotradeRef, { enabled: false, updatedAt: now }, { merge: true });
         return { message: 'AutoTrade has been turned off.' };
       }
 
