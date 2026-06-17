@@ -18,6 +18,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { auth, signInWithGoogle } from './utils/firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { YieldMaxLogo } from './components/YieldMaxLogo';
 import {
   initUserData,
   subscribeUserData,
@@ -735,10 +736,7 @@ export default function App() {
             <div className="flex items-center gap-3">
               {/* Brand Logo & Title */}
               <div className="flex items-center gap-2.5 select-none cursor-pointer" onClick={() => setLandingActivePage('home')}>
-                <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 border border-white/20 flex items-center justify-center shadow-lg shrink-0 relative overflow-hidden group">
-                  <div className="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors" />
-                  <TrendingUp className="h-5 w-5 text-white relative z-10" strokeWidth={3} />
-                </div>
+                <YieldMaxLogo className="h-9 w-9 shrink-0 drop-shadow-[0_2px_8px_rgba(239,68,68,0.35)]" />
                 <div>
                   <span className="font-sans font-black text-sm tracking-tight block uppercase text-white leading-none">YieldMax FX</span>
                   <span className="text-[9px] font-mono tracking-widest text-red-200 opacity-90 font-medium uppercase mt-0.5 block leading-none">EQUITIES & FX CUSTODY</span>
@@ -1187,9 +1185,7 @@ export default function App() {
               <span>➔</span><span>Back to Landing</span>
             </button>
             <div className="flex items-center gap-2 select-none">
-              <div className="h-7 w-7 rounded-lg bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center shadow-lg shrink-0">
-                <TrendingUp className="h-4 w-4 text-white" strokeWidth={3} />
-              </div>
+              <YieldMaxLogo className="h-7 w-7 shrink-0 drop-shadow-[0_1px_5px_rgba(239,68,68,0.25)]" />
               <span className="font-sans font-black text-xs tracking-tight uppercase text-slate-900">YieldMax FX</span>
             </div>
             <span className="text-[10px] uppercase font-bold text-slate-400 font-mono tracking-widest bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full select-none">STEP {onboardingStep} OF 3</span>
@@ -1263,9 +1259,7 @@ export default function App() {
           <header className="fixed top-0 inset-x-0 z-40 bg-white border-b border-slate-200 px-4 md:px-8 py-4 flex items-center justify-between select-none font-sans">
             <button onClick={() => setCurrentPage('landing')} className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-600 hover:text-emerald-800 uppercase cursor-pointer"><span>➔</span><span>Back to Landing</span></button>
             <div className="flex items-center gap-2">
-              <div className="h-7 w-7 rounded-lg bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center shadow-lg shrink-0">
-                <TrendingUp className="h-4 w-4 text-white" strokeWidth={3} />
-              </div>
+              <YieldMaxLogo className="h-7 w-7 shrink-0 drop-shadow-[0_1px_5px_rgba(239,68,68,0.25)]" />
               <span className="font-sans font-black text-xs tracking-tight uppercase text-slate-900">YieldMax FX</span>
             </div>
             <button onClick={() => { setCurrentPage('onboarding'); setOnboardingStep(1); }} className="text-xs font-bold text-[#A81C24] hover:text-red-700 underline cursor-pointer">Create Account</button>
@@ -1321,9 +1315,7 @@ export default function App() {
                   className="lg:hidden p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer border border-white/10 shrink-0">
                   <Menu className="h-4 w-4" />
                 </button>
-                <div className="h-8 w-8 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 border border-white/20 flex items-center justify-center shadow-md shrink-0">
-                  <TrendingUp className="h-4 w-4 text-white" strokeWidth={3} />
-                </div>
+                <YieldMaxLogo className="h-8 w-8 shrink-0 drop-shadow-[0_2px_8px_rgba(239,68,68,0.35)]" />
                 <div className="min-w-0">
                   <span className="font-sans font-black text-xs sm:text-sm tracking-tight block uppercase text-white leading-none truncate">YieldMax FX</span>
                   <span className="text-[8px] font-mono tracking-widest text-red-200/80 font-medium uppercase block leading-none mt-0.5 hidden xs:block sm:block">High-Yield Stocks</span>
@@ -1376,9 +1368,7 @@ export default function App() {
                         className="fixed inset-y-0 left-0 w-72 bg-slate-50 border-r border-slate-200 shadow-2xl z-55 p-5 flex flex-col gap-4 lg:hidden select-none">
                         <div className="flex items-center justify-between pb-4 border-b border-slate-200">
                           <div className="flex items-center gap-2">
-                            <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center shadow-lg shrink-0">
-                              <TrendingUp className="h-4 w-4 text-white" strokeWidth={3} />
-                            </div>
+                            <YieldMaxLogo className="h-8 w-8 shrink-0 drop-shadow-[0_1px_5px_rgba(239,68,68,0.25)]" />
                             <span className="font-sans font-black text-xs tracking-tight block uppercase text-slate-900">YieldMax FX</span>
                           </div>
                           <button type="button" onClick={() => setIsMobileSidebarOpen(false)} className="p-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 transition-colors cursor-pointer"><X className="h-4 w-4" /></button>

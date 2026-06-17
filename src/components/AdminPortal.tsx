@@ -23,6 +23,7 @@ import {
 } from '../utils/db';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../utils/db';
+import { YieldMaxLogo } from './YieldMaxLogo';
 import { sendTelegramNotification } from '../utils/telegram';
 
 import { User } from 'firebase/auth';
@@ -227,9 +228,7 @@ export default function AdminPortal({ firebaseUser, onBack }: AdminPortalProps) 
       {/* Header */}
       <header className="bg-slate-900 border-b border-slate-800 px-6 py-4 flex items-center justify-between select-none">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center shadow-md">
-            <TrendingUp className="h-4.5 w-4.5 text-white" strokeWidth={3} />
-          </div>
+          <YieldMaxLogo className="h-8 w-8 shrink-0 drop-shadow-[0_2px_8px_rgba(239,68,68,0.35)]" />
           <div>
             <span className="font-sans font-black text-sm tracking-tight block uppercase text-white leading-none">YieldMax FX</span>
             <span className="text-[9px] font-mono tracking-widest text-slate-400 uppercase block mt-1">Operations Control Desk</span>

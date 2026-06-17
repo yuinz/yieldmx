@@ -13,6 +13,7 @@ import {
   X,
   TrendingUp
 } from 'lucide-react';
+import { YieldMaxLogo } from './YieldMaxLogo';
 
 interface SidebarProps {
   complianceStatus?: string;
@@ -28,10 +29,10 @@ export default function DashboardSidebar({
   }, []);
 
   const tabs = [
-    { id: 'portfolio', label: 'Portfolio Overview', path: '/dashboard', icon: Activity },
-    { id: 'funding', label: 'Funding Desk', path: '/dashboard/funding', icon: DollarSign },
-    { id: 'wallet', label: 'Wallet Manager', path: '/dashboard/wallet', icon: CreditCard },
-    { id: 'chat', label: 'Support Chat', path: '/dashboard/chat', icon: MessageSquare },
+    { id: 'dashboard', label: 'Client Dashboard', path: '/dashboard', icon: Activity },
+    { id: 'funding', label: 'Funding Operations', path: '/dashboard/funding', icon: CreditCard },
+    { id: 'wire', label: 'Wire Instructions', path: '/dashboard/wire', icon: DollarSign },
+    { id: 'support', label: 'Support Desk', path: '/dashboard/support', icon: MessageSquare },
     { id: 'settings', label: 'Access Settings', path: '/dashboard/settings', icon: Sliders }
   ];
 
@@ -39,9 +40,7 @@ export default function DashboardSidebar({
     <aside className="w-full lg:w-68 h-full bg-white text-slate-800 flex flex-col justify-between shrink-0 font-sans z-30 overflow-y-auto border-r border-slate-200">
       {/* Sidebar Brand Header */}
       <div className="hidden lg:flex bg-[#A81C24] px-5 h-[60px] items-center gap-2.5 shadow-md shrink-0 select-none border-r border-red-900/50">
-        <div className="h-8 w-8 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 border border-white/20 flex items-center justify-center shadow-md shrink-0">
-          <TrendingUp className="h-4 w-4 text-white" strokeWidth={3} />
-        </div>
+        <YieldMaxLogo className="h-8 w-8 shrink-0 drop-shadow-[0_2px_8px_rgba(239,68,68,0.35)]" />
         <div className="min-w-0">
           <span className="font-sans font-black text-sm tracking-tight block uppercase text-white leading-none truncate">YieldMax FX</span>
           <span className="text-[8px] font-mono tracking-widest text-red-200/80 font-medium uppercase block leading-none mt-0.5">High-Yield Stocks</span>
