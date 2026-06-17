@@ -1,15 +1,5 @@
 {
-  "routes": [
-    {
-      "src": "/api/tsla-quote",
-      "dest": "https://query1.finance.yahoo.com/v8/finance/chart/TSLA?interval=1d&range=1d"
-    },
-    {
-      "handle": "filesystem"
-    },
-    {
-      "src": "/(.*)",
-      "dest": "/index.html"
-    }
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
