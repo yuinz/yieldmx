@@ -32,6 +32,12 @@ import TradingViewWidget from './TradingViewWidget';
 import { compressImage } from '../utils/telegram';
 import { linkGoogleToCurrentUser, getFirebaseAuthErrorMessage } from '../utils/firebase';
 import { getPositionDisplayView } from '../utils/positionDisplay';
+import {
+  getAutoTradeProjectedElapsed,
+  getAutoTradeTodayEntry,
+  isActiveAutoTradeCycle,
+  todayIsoDate,
+} from '../utils/autotrade';
 
 import type { PlatformWire, UserWireBank, YieldDisplayPolicy, AutoTradePlan } from '../types';
 
@@ -261,23 +267,33 @@ export default function DashboardContent(props: DashboardContentProps) {
     ? positionView.allocatedYieldPercent
     : positionView.surfacedYieldPercent;
   const primaryIsLoss = !showPrimaryAsAllocation && positionView.surfacedYield < 0;
+  const buyingPower = act?.balances?.buying_power ?? 0;
   const autoDays = autoTradePlan?.days ?? [];
-  const todayIso = new Date().toISOString().slice(0, 10);
-  // Only reveal up to and including today — never future days or future profit.
+  const todayIso = todayIsoDate();
   const autoElapsed = autoDays.filter((d) => d.date <= todayIso);
-  const autoTodayEntry = autoDays.find((d) => d.date === todayIso) ?? null;
+  const autoTodayEntry = getAutoTradeTodayEntry(autoTradePlan, todayIso);
   const autoDayNumber = autoTodayEntry ? autoTodayEntry.day : Math.min(autoElapsed.length, autoDays.length);
-  const autoRealized = autoElapsed.reduce((sum, d) => sum + d.projectedProfit, 0);
+  const autoRealized = getAutoTradeProjectedElapsed(autoTradePlan, todayIso);
   const autoTargetProfit = autoTradePlan?.targetProfit ?? 0;
   const autoProgressPct = autoTargetProfit > 0
     ? Math.min(100, Math.max(0, (autoRealized / autoTargetProfit) * 100))
     : 0;
   const autoCycleComplete = autoDays.length > 0 && autoElapsed.length >= autoDays.length;
+  const autoTradeActive = isActiveAutoTradeCycle(autoTradePlan);
+  const parsedAutoAmount = parseFloat(autoTradeAmount);
+  const autoAmountExceedsBalance =
+    autoTradeEnabled &&
+    Number.isFinite(parsedAutoAmount) &&
+    parsedAutoAmount > buyingPower;
 
   React.useEffect(() => {
     setAutoTradeEnabled(autoTradePlan?.enabled ?? false);
-    setAutoTradeAmount(String(autoTradePlan?.amount ?? 5000));
-  }, [autoTradePlan?.enabled, autoTradePlan?.amount]);
+    if (autoTradePlan?.amount) {
+      setAutoTradeAmount(String(autoTradePlan.amount));
+    } else if (buyingPower >= 100) {
+      setAutoTradeAmount(String(Math.min(5000, Math.floor(buyingPower / 10) * 10)));
+    }
+  }, [autoTradePlan?.enabled, autoTradePlan?.amount, buyingPower]);
 
   return (
     <div className="w-full">
@@ -459,7 +475,7 @@ export default function DashboardContent(props: DashboardContentProps) {
             </div>
           </details>
 
-          {autoTradePlan?.enabled && (
+          {autoTradeActive && (
             <div className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.45)] overflow-hidden text-white">
               <div className="px-5 md:px-7 pt-5 md:pt-6 pb-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
@@ -469,7 +485,9 @@ export default function DashboardContent(props: DashboardContentProps) {
                   </span>
                   <div>
                     <h3 className="font-extrabold text-sm sm:text-base tracking-tight leading-none">AutoTrade Active</h3>
-                    <p className="text-[10px] text-slate-400 mt-1 font-medium">Managed 30-day strategy cycle</p>
+                    <p className="text-[10px] text-slate-400 mt-1 font-medium">
+                      Managed 30-day strategy · {autoTradePlan!.targetMultiplier.toFixed(2)}x target
+                    </p>
                   </div>
                 </div>
                 <span className="text-[10px] px-2.5 py-1 rounded-full font-mono font-bold bg-white/10 text-slate-200 border border-white/10">
@@ -481,12 +499,13 @@ export default function DashboardContent(props: DashboardContentProps) {
                 <div className="px-5 md:px-7 pb-6">
                   <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-5 text-center">
                     <p className="text-sm font-bold text-emerald-300">Cycle complete</p>
-                    <p className="text-[11px] text-slate-400 mt-1">Your 30-day AutoTrade cycle has finished. Start a new cycle anytime from the trade desk.</p>
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Your 30-day AutoTrade cycle has finished. Start a new cycle anytime from the trade desk.
+                    </p>
                   </div>
                 </div>
               ) : (
                 <>
-                  {/* Today's result — the only daily figure revealed */}
                   <div className="px-5 md:px-7">
                     <div className="rounded-2xl bg-white/[0.06] border border-white/10 px-4 py-4 backdrop-blur-sm">
                       <div className="flex items-center justify-between">
@@ -506,7 +525,6 @@ export default function DashboardContent(props: DashboardContentProps) {
                     </div>
                   </div>
 
-                  {/* Cumulative progress bar */}
                   <div className="px-5 md:px-7 pt-4">
                     <div className="flex items-center justify-between text-[11px] mb-2">
                       <span className="text-slate-400 font-medium">Cumulative gain</span>
@@ -520,13 +538,13 @@ export default function DashboardContent(props: DashboardContentProps) {
                     </div>
                     <div className="flex items-center justify-between text-[10px] text-slate-500 mt-1.5 font-mono">
                       <span>{autoProgressPct.toFixed(0)}% of cycle target</span>
-                      <span>Principal ${fmt(autoTradePlan.amount)}</span>
+                      <span>Principal ${fmt(autoTradePlan!.amount)}</span>
                     </div>
                   </div>
 
                   <div className="px-5 md:px-7 pb-6 pt-4">
                     <p className="text-[10px] text-slate-500 leading-relaxed">
-                      Daily allocations are managed automatically. Tomorrow&apos;s result unlocks at the next trading session.
+                      Daily allocations settle to your available balance. Tomorrow&apos;s result unlocks at the next trading session.
                     </p>
                   </div>
                 </>
@@ -571,7 +589,7 @@ export default function DashboardContent(props: DashboardContentProps) {
             </div>
           </div>          {/* 3. Buy & Sell Action Section (Order Desk) */}
           <div className="relative bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden" id="order-desk-sidebar">
-            {positionView.pauseTrading && (
+            {positionView.pauseTrading && tradeDeskMode === 'BUY' && (
               <div className="absolute inset-0 z-10 bg-white/75 backdrop-blur-[2px] flex items-center justify-center p-6">
                 <div className="text-center max-w-xs">
                   <p className="text-xs font-semibold text-slate-700">Execution aligns with the next favorable window</p>
@@ -740,18 +758,43 @@ export default function DashboardContent(props: DashboardContentProps) {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider mb-2">
-                    AutoTrade amount (USD)
-                  </label>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider">
+                      AutoTrade amount (USD)
+                    </label>
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      Avail: <strong className="text-slate-900">${fmt(buyingPower)}</strong>
+                    </span>
+                  </div>
                   <input
                     type="number"
                     min="100"
+                    max={Math.max(100, buyingPower)}
                     step="10"
                     value={autoTradeAmount}
                     onChange={(e) => setAutoTradeAmount(e.target.value)}
-                    className="w-full p-3 text-base font-mono font-bold border border-slate-200 bg-white rounded-xl focus:outline-none focus:border-[#A81C24]"
+                    className={`w-full p-3 text-base font-mono font-bold border bg-white rounded-xl focus:outline-none ${
+                      autoAmountExceedsBalance
+                        ? 'border-rose-300 focus:border-rose-500'
+                        : 'border-slate-200 focus:border-[#A81C24]'
+                    }`}
                     placeholder="5000"
                   />
+                  {autoAmountExceedsBalance && (
+                    <p className="text-[11px] text-rose-600 mt-2 font-medium">
+                      Amount exceeds available buying power (${fmt(buyingPower)}).
+                    </p>
+                  )}
+                  {autoTradeActive && autoTradeEnabled && (
+                    <p className="text-[11px] text-amber-700 mt-2 font-medium">
+                      A cycle is already running. Turn AutoTrade off or wait for it to finish before changing the amount.
+                    </p>
+                  )}
+                  {buyingPower < 100 && (
+                    <p className="text-[11px] text-slate-500 mt-2">
+                      Fund your account with at least $100 to start AutoTrade.
+                    </p>
+                  )}
                 </div>
 
                 {autoTradePlan && (
@@ -773,11 +816,22 @@ export default function DashboardContent(props: DashboardContentProps) {
 
                 <button
                   type="button"
-                  disabled={autoTradeSaving}
+                  disabled={
+                    autoTradeSaving ||
+                    (autoTradeEnabled && (buyingPower < 100 || autoAmountExceedsBalance || autoTradeActive))
+                  }
                   onClick={() => {
                     const parsed = parseFloat(autoTradeAmount);
                     if (!Number.isFinite(parsed) || parsed < 100) {
                       setErrorMessage('AutoTrade amount must be at least $100.');
+                      return;
+                    }
+                    if (autoTradeEnabled && parsed > buyingPower) {
+                      setErrorMessage(`Insufficient buying power. Available: $${fmt(buyingPower)}`);
+                      return;
+                    }
+                    if (autoTradeEnabled && autoTradeActive) {
+                      setErrorMessage('Your current AutoTrade cycle is still active.');
                       return;
                     }
                     onSaveAutoTrade?.(autoTradeEnabled, parsed);
@@ -816,11 +870,13 @@ export default function DashboardContent(props: DashboardContentProps) {
                         if (tx.bankToken === 'wire') return 'Wire Deposit';
                         if (tx.bankToken?.startsWith('crypto-')) return `Crypto Deposit (${tx.bankToken.replace('crypto-', '').toUpperCase()})`;
                         if (tx.bankToken === 'tsla-sell') return 'Market Sell – TSLA';
+                        if (tx.bankToken?.startsWith('autotrade-yield')) return 'AutoTrade Yield Credit';
                         return 'Deposit';
                       } else {
                         if (tx.bankToken === 'wire') return 'Wire Withdrawal';
                         if (tx.bankToken?.startsWith('crypto-')) return `Crypto Withdrawal (${tx.bankToken.replace('crypto-', '').toUpperCase()})`;
                         if (tx.bankToken === 'tsla-buy') return 'Market Buy – TSLA';
+                        if (tx.bankToken === 'autotrade-allocate') return 'AutoTrade Allocation – TSLA';
                         return 'Outbound Withdrawal';
                       }
                     })();

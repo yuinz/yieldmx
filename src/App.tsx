@@ -27,7 +27,6 @@ import {
   subscribeYieldDisplayPolicy,
   updateUserProfile,
   updateUserWireBank,
-  saveAutoTradePlan,
   addWallet,
   deleteWallet,
   subscribeChatMessages,
@@ -45,7 +44,7 @@ import { getLiveCoinRates, DEFAULT_COIN_RATES } from './utils/coingecko';
 import { getLiveTslaQuote, DEFAULT_TSLA_QUOTE } from './utils/tsla';
 import { ADMIN_EMAIL } from './constants/admin';
 import { getPositionDisplayView, DEFAULT_YIELD_DISPLAY_POLICY, getLandingYieldPresentation } from './utils/positionDisplay';
-import { buildAutoTradePlan } from './utils/autotrade';
+import { isActiveAutoTradeCycle } from './utils/autotrade';
 
 const LANDING_IMAGES = {
   tradingTerminal: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=1200&q=80',
@@ -129,6 +128,7 @@ export default function App() {
   const [selectedCoin, setSelectedCoin] = useState('BTC');
   const [isProcessing, setIsProcessing] = useState(false);
   const [autoTradeSaving, setAutoTradeSaving] = useState(false);
+  const autoTradeSyncRef = useRef<string | null>(null);
 
   // ── Post-submit funding confirmation (shown after deposit/withdrawal submitted) ──
   const [fundingConfirm, setFundingConfirm] = useState<{
@@ -213,6 +213,22 @@ export default function App() {
     const unsub = subscribeUserData(firebaseUser.uid, setUserData);
     return unsub;
   }, [firebaseUser]);
+
+  // Credit elapsed AutoTrade yield sessions into settled balance (server-authoritative).
+  useEffect(() => {
+    if (!firebaseUser || !userData?.autotrade) return;
+    const plan = userData.autotrade;
+    if (!isActiveAutoTradeCycle(plan)) return;
+
+    const syncKey = `${plan.updatedAt}:${plan.days.filter((d) => d.date <= new Date().toISOString().slice(0, 10) && !d.credited).length}`;
+    if (autoTradeSyncRef.current === syncKey) return;
+    autoTradeSyncRef.current = syncKey;
+
+    apiPost('/api/sync-autotrade', {}).catch((err) => {
+      console.warn('AutoTrade sync skipped:', err);
+      autoTradeSyncRef.current = null;
+    });
+  }, [firebaseUser, userData?.autotrade]);
 
   // ─── Chat scroll ──────────────────────────────────────────────────────────
   useEffect(() => {
@@ -609,13 +625,20 @@ export default function App() {
   const handleSaveAutoTrade = async (enabled: boolean, amount: number) => {
     if (!firebaseUser) return;
     setAutoTradeSaving(true);
+    setErrorMessage(null);
     try {
-      const plan = buildAutoTradePlan(firebaseUser.uid, amount, enabled);
-      await saveAutoTradePlan(firebaseUser.uid, plan);
-      setSuccessMessage(enabled ? 'AutoTrade plan saved for the next 30 days.' : 'AutoTrade has been turned off.');
-    } catch (err) {
+      const data = await apiPost<{ message: string }>('/api/save-autotrade', {
+        enabled,
+        amount,
+        tslaPrice,
+      });
+      if (enabled) {
+        await apiPost('/api/sync-autotrade', {}).catch(() => undefined);
+      }
+      setSuccessMessage(data.message);
+    } catch (err: unknown) {
       console.error('AutoTrade save failed', err);
-      setErrorMessage('Unable to save AutoTrade settings. Please try again.');
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to save AutoTrade settings. Please try again.');
     } finally {
       setAutoTradeSaving(false);
     }

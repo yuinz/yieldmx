@@ -56,7 +56,7 @@ export default function TrustComplianceBar({
       </div>
       {isFooter && (
         <p className="text-center text-[9px] text-slate-400 font-mono pb-2 px-4 leading-relaxed">
-          SEC Registered Reg T partner · <span className="text-slate-600 font-semibold">tslatrade.co.uk</span>
+          SEC Registered Reg T partner · <span className="text-slate-600 font-semibold">tslatrade.com</span>
         </p>
       )}
     </div>

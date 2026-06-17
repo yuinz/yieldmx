@@ -69,6 +69,7 @@ export interface AutoTradeDay {
   tradeNotional: number;
   projectedProfit: number;
   status: 'PENDING' | 'COMPLETED';
+  credited?: boolean;
 }
 
 export interface AutoTradePlan {
@@ -80,5 +81,7 @@ export interface AutoTradePlan {
   startDate: string;
   endDate: string;
   updatedAt: string;
+  capitalAllocated?: number;
+  capitalTslaPrice?: number;
   days: AutoTradeDay[];
 }

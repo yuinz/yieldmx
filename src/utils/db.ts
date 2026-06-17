@@ -189,10 +189,6 @@ export async function updateUserWireBank(uid: string, bank: UserWireBank): Promi
   await updateDoc(doc(db, 'users', uid, 'data', 'account'), { user_wire_bank: bank });
 }
 
-export async function saveAutoTradePlan(uid: string, plan: AutoTradePlan): Promise<void> {
-  await setDoc(doc(db, 'users', uid, 'data', 'autotrade'), plan, { merge: true });
-}
-
 export async function addWallet(uid: string, wallet: Omit<Wallet, 'id'>): Promise<string> {
   const ref = await addDoc(collection(db, 'users', uid, 'wallets'), wallet);
   return ref.id;
