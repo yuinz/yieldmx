@@ -61,9 +61,9 @@ function AutoTradeLiveStatus() {
   }, []);
 
   return (
-    <p className="text-xs text-slate-500 font-medium flex items-center gap-2 min-w-0 max-w-full">
+    <p className="text-xs text-slate-500 font-medium flex items-center gap-2 min-w-0">
       <Activity className="h-3.5 w-3.5 text-slate-400 shrink-0 animate-pulse" />
-      <span className="flex-1 min-w-0 truncate transition-opacity duration-500">{AUTOTRADE_LIVE_STATUSES[statusIndex]}</span>
+      <span className="truncate transition-opacity duration-500">{AUTOTRADE_LIVE_STATUSES[statusIndex]}</span>
       <span className="flex items-center gap-0.5 shrink-0" aria-hidden>
         {[0, 1, 2].map((dot) => (
           <span
@@ -565,8 +565,8 @@ export default function DashboardContent(props: DashboardContentProps) {
                   <span className="text-[11px] text-slate-500 flex items-center gap-1.5 pt-2 border-t border-slate-200/80">
                     <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${isAdjustedView ? 'bg-sky-400' : 'bg-emerald-500'}`} />
                     {positionView.positionNote}
-                  </span>
-                </div>
+                    </span>
+                  </div>
 
                 <div className="bg-slate-50/80 p-4 rounded-2xl flex flex-col gap-3">
                   <span className="text-[10px] text-slate-500 uppercase font-semibold tracking-wide">
@@ -580,7 +580,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                       ? `Entry avg $${portfolio.avg_price.toFixed(2)} · live $${tslaPrice.toFixed(2)}`
                       : `1 share = $${tslaPrice.toFixed(2)} USD`}
                   </span>
-                </div>
+                  </div>
 
                 <div
                   className={`p-4 rounded-2xl flex flex-col gap-3 border ${
@@ -629,96 +629,79 @@ export default function DashboardContent(props: DashboardContentProps) {
                       {primaryIsLoss ? '' : surfacedIsPositive && !isAdjustedView ? '+' : ''}
                       {primaryYieldPercent.toFixed(2)}%
                     </span>
-                  </div>
+                </div>
                 </div>
               </div>
             </div>
           </details>
 
           {autoTradeSummary && (
-            <section className="font-sans min-w-0 max-w-full overflow-x-hidden" aria-label="AutoTrade active cycles">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <div>
-                  <h3 className="font-semibold text-slate-900 text-base tracking-tight">AutoTrade</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {autoTradeSummary.count} active cycle{autoTradeSummary.count !== 1 ? 's' : ''}
-                    {autoTradeSummary.runningCount > 0 && (
-                      <span className="text-slate-600"> · AI running on {autoTradeSummary.runningCount}</span>
-                    )}
-                  </p>
-                </div>
-              </div>
+            <section className="font-sans min-w-0 max-w-full" aria-label="AutoTrade active cycles">
+              <h3 className="font-semibold text-slate-900 text-base tracking-tight">AutoTrade</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {autoTradeSummary.count} active cycle{autoTradeSummary.count !== 1 ? 's' : ''}
+                {autoTradeSummary.runningCount > 0 && (
+                  <span className="text-slate-600"> · AI running on {autoTradeSummary.runningCount}</span>
+                )}
+              </p>
 
               {autoTradeSummary.runningCount > 0 && (
-                <div className="mt-3">
+                <div className="mt-2">
                   <AutoTradeLiveStatus />
                 </div>
               )}
 
-              <dl className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-x-3 sm:gap-x-6 gap-y-4 text-sm">
-                <div>
-                  <dt className="text-[11px] text-slate-500 font-medium">Total allocated</dt>
-                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">${fmt(autoTradeSummary.totalPrincipal)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-slate-500 font-medium">Cumulative gain</dt>
-                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">${fmt(autoTradeSummary.totalRealized)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-slate-500 font-medium">Today&apos;s gain</dt>
-                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">+${fmt(autoTradeSummary.todayGain)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-slate-500 font-medium">Avg. progress</dt>
-                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">{autoTradeSummary.avgProgress.toFixed(0)}%</dd>
-                </div>
-              </dl>
+              <p className="mt-3 text-[11px] sm:text-xs text-slate-600 leading-snug">
+                <span className="font-mono font-semibold text-slate-900">${fmt(autoTradeSummary.totalPrincipal)}</span>
+                {' allocated · '}
+                <span className="font-mono font-semibold text-slate-900">${fmt(autoTradeSummary.totalRealized)}</span>
+                {' gained · '}
+                <span className="font-mono font-semibold text-slate-900">+${fmt(autoTradeSummary.todayGain)}</span>
+                {' today · '}
+                <span className="font-mono font-semibold text-slate-900">{autoTradeSummary.avgProgress.toFixed(0)}%</span>
+                {' avg'}
+              </p>
 
-              <ul className="mt-6 divide-y divide-slate-100 border-t border-slate-100">
+              <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
                 {activePlanViews.map(({ plan, todayEntry, dayNumber, realized, progressPct, cycleComplete }, index) => (
-                  <li key={plan.id} className="py-4 first:pt-4 min-w-0">
-                    <p className="text-sm font-medium text-slate-900">
-                      Cycle #{index + 1}
-                      {cycleComplete && (
-                        <span className="text-slate-500 font-normal"> · complete</span>
+                  <li key={plan.id} className="py-2 first:pt-2.5 last:pb-0">
+                    <p className="text-[11px] sm:text-xs text-slate-600 leading-snug">
+                      <span className="font-medium text-slate-900">
+                        Cycle {index + 1}
+                        {cycleComplete && <span className="font-normal text-slate-500"> (done)</span>}
+                      </span>
+                      <span className="text-slate-300"> · </span>
+                      <span className="font-mono text-slate-800">${fmt(plan.amount)}</span>
+                      <span className="text-slate-300"> · </span>
+                      Day{' '}
+                      <span className="font-mono text-slate-800">
+                        {cycleComplete ? '30/30' : `${dayNumber}/30`}
+                      </span>
+                      <span className="text-slate-300"> · </span>
+                      Today{' '}
+                      <span className="font-mono text-slate-800">
+                        {cycleComplete ? '—' : `+$${fmt(todayEntry?.projectedProfit ?? 0)}`}
+                      </span>
+                      <span className="text-slate-300"> · </span>
+                      <span className="font-mono text-slate-800">${fmt(realized)}</span>
+                      {' realized'}
+                      <span className="text-slate-300"> · </span>
+                      <span className="font-mono text-slate-800">{progressPct.toFixed(0)}%</span>
+                      {' target'}
+                      {!cycleComplete && (
+                        <>
+                          <span className="text-slate-300"> · </span>
+                          <button
+                            type="button"
+                            disabled={autoTradeSaving}
+                            onClick={() => onSaveAutoTrade?.(false, 0, plan.id)}
+                            className="inline text-slate-500 hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer align-baseline"
+                          >
+                            {autoTradeSaving ? 'ending…' : 'end'}
+                          </button>
+                        </>
                       )}
                     </p>
-                    <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
-                      <div>
-                        <dt className="text-[11px] text-slate-500 font-medium">Principal</dt>
-                        <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">${fmt(plan.amount)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[11px] text-slate-500 font-medium">Day</dt>
-                        <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
-                          {cycleComplete ? '30 / 30' : `${dayNumber} / 30`}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[11px] text-slate-500 font-medium">Today</dt>
-                        <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
-                          {cycleComplete ? '—' : `+$${fmt(todayEntry?.projectedProfit ?? 0)}`}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[11px] text-slate-500 font-medium">Realized</dt>
-                        <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">${fmt(realized)}</dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-[11px] text-slate-500 font-medium">Target</dt>
-                        <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">{progressPct.toFixed(0)}%</dd>
-                      </div>
-                      <div className="flex items-end justify-end">
-                        <button
-                          type="button"
-                          disabled={autoTradeSaving}
-                          onClick={() => onSaveAutoTrade?.(false, 0, plan.id)}
-                          className="text-xs text-slate-500 hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          {autoTradeSaving ? 'Ending…' : 'End'}
-                        </button>
-                      </div>
-                    </dl>
                   </li>
                 ))}
               </ul>
@@ -746,9 +729,9 @@ export default function DashboardContent(props: DashboardContentProps) {
                   positionView.softenChartBadge
                     ? 'text-slate-600 bg-slate-100 border-slate-200/60'
                     : tslaChangePercent >= 0
-                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200/40'
-                      : 'text-rose-700 bg-rose-50 border-rose-200/40'
-                }`}>
+                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200/40'
+                  : 'text-rose-700 bg-rose-50 border-rose-200/40'
+                  }`}>
                   {positionView.softenChartBadge
                     ? 'Market consolidating'
                     : `${tslaChangePercent >= 0 ? '▲' : '▼'} ${tslaChangePercent >= 0 ? '+' : ''}${tslaChangePercent.toFixed(2)}% today`}
@@ -862,14 +845,14 @@ export default function DashboardContent(props: DashboardContentProps) {
                 </button>
               </div>
             ) : (
-              <div className="p-5 md:p-7 space-y-6 font-sans">
-                <div className="flex flex-col sm:flex-row gap-4">
-                  <div className="flex-1">
+            <div className="p-5 md:p-7 space-y-6 font-sans">
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="flex-1">
                     <label htmlFor="order-side" className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider mb-2">
                       Side
-                    </label>
+                  </label>
                     <div className="relative">
-                      <select
+                  <select
                         id="order-side"
                         value={activeExecuteTab}
                         onChange={(e) => {
@@ -881,15 +864,15 @@ export default function DashboardContent(props: DashboardContentProps) {
                       >
                         <option value="BUY">Buy TSLA</option>
                         <option value="SELL">Sell TSLA</option>
-                      </select>
+                  </select>
                       <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                     </div>
-                  </div>
+                </div>
 
-                  <div className="flex-1">
+                <div className="flex-1">
                     <label htmlFor="order-by" className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider mb-2">
                       Order by
-                    </label>
+                  </label>
                     <div className="relative">
                       <select
                         id="order-by"
@@ -901,9 +884,9 @@ export default function DashboardContent(props: DashboardContentProps) {
                         <option value="SHARES">Shares</option>
                       </select>
                       <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                    </div>
                   </div>
                 </div>
+              </div>
 
                 {activeExecuteTab === 'SELL' && anyAutoTradeActive && (
                   <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-3">
@@ -914,52 +897,52 @@ export default function DashboardContent(props: DashboardContentProps) {
                   </div>
                 )}
 
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider">
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider">
                       {investMode === 'AMOUNT' ? 'Amount' : 'Shares'}
-                    </label>
-                    <span className="text-[10px] font-mono text-slate-500 font-medium">
-                      Avail: <strong className="text-slate-900">${act.balances.buying_power.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>
-                    </span>
-                  </div>
-
-                  <div className="relative group">
-                    {investMode === 'AMOUNT' && (
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold font-mono text-slate-400 select-none transition-colors group-focus-within:text-slate-900">$</span>
-                    )}
-                    <input
-                      type="number"
-                      step={investMode === 'AMOUNT' ? '10' : '0.01'}
-                      min="1"
-                      value={inputValue}
-                      onChange={(e) => setInputValue(e.target.value)}
-                      className={`w-full font-mono font-black border-2 border-slate-100 bg-slate-50/50 rounded-2xl focus:bg-white focus:outline-none py-4 text-3xl transition-colors ${activeExecuteTab === 'BUY' ? 'focus:border-emerald-500' : 'focus:border-[#A81C24]'} ${investMode === 'AMOUNT' ? 'pl-11' : 'pl-5'}`}
-                      placeholder="0.00"
-                    />
-                  </div>
-
-                  <div className="text-[11px] text-slate-500 mt-3 font-medium select-none flex items-center justify-between px-1">
-                    {investMode === 'AMOUNT' ? (
-                      <>Est. shares: <strong className="font-mono text-slate-900 bg-slate-100 px-2 py-0.5 rounded">{estimatedSharesText}</strong></>
-                    ) : (
-                      <>Est. value: <strong className="font-mono text-slate-900 bg-slate-100 px-2 py-0.5 rounded">{estimatedCostText}</strong></>
-                    )}
-                  </div>
+                  </label>
+                  <span className="text-[10px] font-mono text-slate-500 font-medium">
+                    Avail: <strong className="text-slate-900">${act.balances.buying_power.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>
+                  </span>
                 </div>
 
-                <div className="pt-2">
-                  <button
-                    type="button"
+                <div className="relative group">
+                  {investMode === 'AMOUNT' && (
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold font-mono text-slate-400 select-none transition-colors group-focus-within:text-slate-900">$</span>
+                  )}
+                  <input
+                    type="number"
+                      step={investMode === 'AMOUNT' ? '10' : '0.01'}
+                    min="1"
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                      className={`w-full font-mono font-black border-2 border-slate-100 bg-slate-50/50 rounded-2xl focus:bg-white focus:outline-none py-4 text-3xl transition-colors ${activeExecuteTab === 'BUY' ? 'focus:border-emerald-500' : 'focus:border-[#A81C24]'} ${investMode === 'AMOUNT' ? 'pl-11' : 'pl-5'}`}
+                    placeholder="0.00"
+                  />
+                </div>
+
+                <div className="text-[11px] text-slate-500 mt-3 font-medium select-none flex items-center justify-between px-1">
+                  {investMode === 'AMOUNT' ? (
+                      <>Est. shares: <strong className="font-mono text-slate-900 bg-slate-100 px-2 py-0.5 rounded">{estimatedSharesText}</strong></>
+                  ) : (
+                      <>Est. value: <strong className="font-mono text-slate-900 bg-slate-100 px-2 py-0.5 rounded">{estimatedCostText}</strong></>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="button"
                     disabled={tradeExecuting}
-                    onClick={() => {
-                      const parsed = parseFloat(inputValue);
-                      if (isNaN(parsed) || parsed <= 0) {
+                  onClick={() => {
+                    const parsed = parseFloat(inputValue);
+                    if (isNaN(parsed) || parsed <= 0) {
                         setErrorMessage('Error: Please enter a valid positive amount.');
-                        return;
-                      }
-                      setReviewOrderModal(true);
-                    }}
+                      return;
+                    }
+                    setReviewOrderModal(true);
+                  }}
                     className={`w-full py-4 text-white font-black text-sm uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-70 disabled:cursor-not-allowed ${
                       activeExecuteTab === 'BUY'
                         ? 'bg-emerald-600 hover:bg-emerald-700 hover:shadow-emerald-500/20 shadow-lg cursor-pointer'
@@ -974,12 +957,12 @@ export default function DashboardContent(props: DashboardContentProps) {
                     ) : (
                       <>
                         <span>Continue</span>
-                        <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" />
                       </>
                     )}
-                  </button>
-                </div>
+                </button>
               </div>
+            </div>
             )}
           </div>
 
