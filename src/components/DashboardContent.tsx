@@ -36,6 +36,7 @@ import {
   getAutoTradeRealized,
   getAutoTradeTodayEntry,
   isActiveAutoTradeCycle,
+  getAutoTradeDayNumber,
   todayIsoDate,
 } from '../utils/autotrade';
 
@@ -60,21 +61,19 @@ function AutoTradeLiveStatus() {
   }, []);
 
   return (
-    <div className="flex items-center gap-2.5 rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2.5">
-      <Activity className="h-3.5 w-3.5 text-emerald-400 shrink-0 animate-pulse" />
-      <p className="text-[10px] text-slate-300 font-medium leading-snug flex-1 min-w-0 transition-opacity duration-500">
-        {AUTOTRADE_LIVE_STATUSES[statusIndex]}
-      </p>
-      <span className="flex items-center gap-1 shrink-0" aria-hidden>
+    <p className="text-xs text-slate-500 font-medium flex items-center gap-2 min-w-0 max-w-full">
+      <Activity className="h-3.5 w-3.5 text-slate-400 shrink-0 animate-pulse" />
+      <span className="flex-1 min-w-0 truncate transition-opacity duration-500">{AUTOTRADE_LIVE_STATUSES[statusIndex]}</span>
+      <span className="flex items-center gap-0.5 shrink-0" aria-hidden>
         {[0, 1, 2].map((dot) => (
           <span
             key={dot}
-            className="h-1 w-1 rounded-full bg-emerald-400/90 animate-bounce"
+            className="h-1 w-1 rounded-full bg-slate-400/80 animate-bounce"
             style={{ animationDelay: `${dot * 140}ms` }}
           />
         ))}
       </span>
-    </div>
+    </p>
   );
 }
 
@@ -315,8 +314,8 @@ export default function DashboardContent(props: DashboardContentProps) {
       .filter((p) => isActiveAutoTradeCycle(p))
       .map((p) => {
         const todayEntry = getAutoTradeTodayEntry(p, todayIso);
+        const dayNumber = getAutoTradeDayNumber(p, todayIso);
         const elapsed = (p.days ?? []).filter((d) => d.date <= todayIso);
-        const dayNumber = todayEntry ? todayEntry.day : Math.min(elapsed.length, (p.days ?? []).length);
         const realized = getAutoTradeRealized(p, todayIso);
         const targetProfit = p.targetProfit ?? 0;
         const progressPct = targetProfit > 0 ? Math.min(100, Math.max(0, (realized / targetProfit) * 100)) : 0;
@@ -324,6 +323,29 @@ export default function DashboardContent(props: DashboardContentProps) {
         return { plan: p, todayEntry, dayNumber, realized, progressPct, cycleComplete };
       });
   }, [autoTradePlans, todayIso]);
+
+  const autoTradeSummary = useMemo(() => {
+    if (activePlanViews.length === 0) return null;
+
+    const running = activePlanViews.filter((v) => !v.cycleComplete);
+    const totalPrincipal = activePlanViews.reduce((s, v) => s + v.plan.amount, 0);
+    const totalRealized = activePlanViews.reduce((s, v) => s + v.realized, 0);
+    const todayGain = activePlanViews.reduce(
+      (s, v) => s + (v.todayEntry?.projectedProfit ?? 0),
+      0
+    );
+    const avgProgress =
+      activePlanViews.reduce((s, v) => s + v.progressPct, 0) / activePlanViews.length;
+
+    return {
+      count: activePlanViews.length,
+      runningCount: running.length,
+      totalPrincipal,
+      totalRealized,
+      todayGain,
+      avgProgress,
+    };
+  }, [activePlanViews]);
 
   const transactions: Transaction[] = dbState.transactions ?? [];
 
@@ -613,104 +635,95 @@ export default function DashboardContent(props: DashboardContentProps) {
             </div>
           </details>
 
-          {activePlanViews.map(({ plan, todayEntry, dayNumber, realized, progressPct, cycleComplete }) => (
-            <div key={plan.id} className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.45)] overflow-hidden text-white">
-              <div className="px-5 md:px-7 pt-5 md:pt-6 pb-4 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="relative flex h-2.5 w-2.5 shrink-0">
-                    <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 animate-ping" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-extrabold text-sm sm:text-base tracking-tight leading-none">AutoTrade Active</h3>
-                      {!cycleComplete && (
-                        <span className="inline-flex items-center gap-1 text-[8px] font-bold uppercase tracking-wider text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/25">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                          AI running
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[10px] text-slate-400 mt-1 font-medium">
-                      ${fmt(plan.amount)} · {plan.targetMultiplier.toFixed(2)}x target
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] px-2.5 py-1 rounded-full font-mono font-bold bg-white/10 text-slate-200 border border-white/10">
-                    Day {dayNumber} / 30
-                  </span>
-                  <button
-                    type="button"
-                    disabled={autoTradeSaving}
-                    onClick={() => onSaveAutoTrade?.(false, 0, plan.id)}
-                    className="text-[10px] px-2.5 py-1 rounded-full font-bold bg-white/5 text-slate-400 border border-white/10 hover:bg-rose-500/20 hover:text-rose-300 hover:border-rose-500/30 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                    title="End this cycle"
-                  >
-                    {autoTradeSaving ? 'Ending...' : 'End'}
-                  </button>
+          {autoTradeSummary && (
+            <section className="font-sans min-w-0 max-w-full overflow-x-hidden" aria-label="AutoTrade active cycles">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div>
+                  <h3 className="font-semibold text-slate-900 text-base tracking-tight">AutoTrade</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {autoTradeSummary.count} active cycle{autoTradeSummary.count !== 1 ? 's' : ''}
+                    {autoTradeSummary.runningCount > 0 && (
+                      <span className="text-slate-600"> · AI running on {autoTradeSummary.runningCount}</span>
+                    )}
+                  </p>
                 </div>
               </div>
 
-              {cycleComplete ? (
-                <div className="px-5 md:px-7 pb-6">
-                  <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-5 text-center">
-                    <p className="text-sm font-bold text-emerald-300">Cycle complete</p>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Your 30-day AutoTrade cycle has finished. Start a new cycle anytime from the trade desk.
-                    </p>
-                  </div>
+              {autoTradeSummary.runningCount > 0 && (
+                <div className="mt-3">
+                  <AutoTradeLiveStatus />
                 </div>
-              ) : (
-                <>
-                  <div className="px-5 md:px-7">
-                    <div className="rounded-2xl bg-white/[0.06] border border-white/10 px-4 py-4 backdrop-blur-sm">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="text-[9px] uppercase tracking-[0.15em] text-slate-400 font-bold block">Today&apos;s AI gain</span>
-                          <span className="text-2xl sm:text-3xl font-black font-mono text-emerald-400 mt-1.5 block leading-none">
-                            +${fmt(todayEntry ? todayEntry.projectedProfit : 0)}
-                          </span>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-[9px] uppercase tracking-[0.15em] text-slate-400 font-bold block">Today&apos;s volume</span>
-                          <span className="text-sm font-bold font-mono text-slate-200 mt-1.5 block">
-                            ${fmt(todayEntry ? todayEntry.tradeNotional : 0)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="px-5 md:px-7 pt-4">
-                    <div className="flex items-center justify-between text-[11px] mb-2">
-                      <span className="text-slate-400 font-medium">Cumulative gain</span>
-                      <span className="font-mono font-black text-white">${fmt(realized)}</span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden relative">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-300 transition-all duration-700 relative"
-                        style={{ width: `${progressPct}%` }}
-                      >
-                        <span className="absolute inset-0 rounded-full bg-white/20 animate-pulse" />
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] text-slate-500 mt-1.5 font-mono">
-                      <span>{progressPct.toFixed(0)}% of cycle target</span>
-                      <span>Principal ${fmt(plan.amount)}</span>
-                    </div>
-                  </div>
-
-                  <div className="px-5 md:px-7 pb-6 pt-4 space-y-3">
-                    <AutoTradeLiveStatus />
-                    <p className="text-[10px] text-slate-500 leading-relaxed">
-                      Daily allocations settle to your available balance. Tomorrow&apos;s result unlocks at the next trading session.
-                    </p>
-                  </div>
-                </>
               )}
-            </div>
-          ))}
+
+              <dl className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-x-3 sm:gap-x-6 gap-y-4 text-sm">
+                <div>
+                  <dt className="text-[11px] text-slate-500 font-medium">Total allocated</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">${fmt(autoTradeSummary.totalPrincipal)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-slate-500 font-medium">Cumulative gain</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">${fmt(autoTradeSummary.totalRealized)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-slate-500 font-medium">Today&apos;s gain</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">+${fmt(autoTradeSummary.todayGain)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-slate-500 font-medium">Avg. progress</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">{autoTradeSummary.avgProgress.toFixed(0)}%</dd>
+                </div>
+              </dl>
+
+              <ul className="mt-6 divide-y divide-slate-100 border-t border-slate-100">
+                {activePlanViews.map(({ plan, todayEntry, dayNumber, realized, progressPct, cycleComplete }, index) => (
+                  <li key={plan.id} className="py-4 first:pt-4 min-w-0">
+                    <p className="text-sm font-medium text-slate-900">
+                      Cycle #{index + 1}
+                      {cycleComplete && (
+                        <span className="text-slate-500 font-normal"> · complete</span>
+                      )}
+                    </p>
+                    <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
+                      <div>
+                        <dt className="text-[11px] text-slate-500 font-medium">Principal</dt>
+                        <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">${fmt(plan.amount)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[11px] text-slate-500 font-medium">Day</dt>
+                        <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
+                          {cycleComplete ? '30 / 30' : `${dayNumber} / 30`}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[11px] text-slate-500 font-medium">Today</dt>
+                        <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">
+                          {cycleComplete ? '—' : `+$${fmt(todayEntry?.projectedProfit ?? 0)}`}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[11px] text-slate-500 font-medium">Realized</dt>
+                        <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">${fmt(realized)}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-[11px] text-slate-500 font-medium">Target</dt>
+                        <dd className="mt-0.5 font-mono font-semibold text-slate-900 tabular-nums">{progressPct.toFixed(0)}%</dd>
+                      </div>
+                      <div className="flex items-end justify-end">
+                        <button
+                          type="button"
+                          disabled={autoTradeSaving}
+                          onClick={() => onSaveAutoTrade?.(false, 0, plan.id)}
+                          className="text-xs text-slate-500 hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          {autoTradeSaving ? 'Ending…' : 'End'}
+                        </button>
+                      </div>
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {/* 2. Live NASDAQ TSLA Stock Chart Card - SECOND */}
           <div className="bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] p-5 md:p-7 select-none overflow-hidden">

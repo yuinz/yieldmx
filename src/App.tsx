@@ -44,7 +44,7 @@ import { getLiveCoinRates, DEFAULT_COIN_RATES } from './utils/coingecko';
 import { getLiveTslaQuote, DEFAULT_TSLA_QUOTE } from './utils/tsla';
 import { ADMIN_EMAIL } from './constants/admin';
 import { getPositionDisplayView, DEFAULT_YIELD_DISPLAY_POLICY, getLandingYieldPresentation } from './utils/positionDisplay';
-import { isActiveAutoTradeCycle } from './utils/autotrade';
+import { isActiveAutoTradeCycle, todayIsoDate } from './utils/autotrade';
 
 const LANDING_IMAGES = {
   tradingTerminal: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=1200&q=80',
@@ -218,7 +218,7 @@ export default function App() {
   // Credit elapsed AutoTrade yield sessions into settled balance (server-authoritative).
   useEffect(() => {
     if (!firebaseUser || !userData?.autotrades?.length) return;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIsoDate();
     const active = userData.autotrades.filter((p) => isActiveAutoTradeCycle(p));
     if (active.length === 0) return;
 

@@ -44,7 +44,18 @@ function round2(value: number): number {
 }
 
 export function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function localIsoFromDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 export function isActiveCycle(plan: AutoTradePlan | null | undefined, today = todayIsoDate()): boolean {
@@ -57,7 +68,7 @@ export function buildAutoTradePlan(uid: string, amount: number, enabled: boolean
   const start = new Date();
   start.setHours(0, 0, 0, 0);
 
-  const seed = hashSeed(`${uid}:${clampedAmount}:${start.toISOString().slice(0, 10)}`);
+  const seed = hashSeed(`${uid}:${clampedAmount}:${localIsoFromDate(start)}`);
   const rand = mulberry32(seed);
   const targetMultiplier = round2(3 + rand());
   const projectedFinalValue = round2(clampedAmount * targetMultiplier);
@@ -77,7 +88,7 @@ export function buildAutoTradePlan(uid: string, amount: number, enabled: boolean
 
     const date = new Date(start);
     date.setDate(start.getDate() + idx);
-    const isoDate = date.toISOString().slice(0, 10);
+    const isoDate = localIsoFromDate(date);
 
     const tradeNotional = round2(clampedAmount * (0.04 + rand() * 0.08));
 
