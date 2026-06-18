@@ -1,6 +1,6 @@
 import type { VercelRequest } from '@vercel/node';
 import { getAuth } from 'firebase-admin/auth';
-import './firebaseAdmin';
+import './firebaseAdmin.js';
 
 export async function verifyAuth(req: VercelRequest): Promise<string> {
   const header = req.headers.authorization;
