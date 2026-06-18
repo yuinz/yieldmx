@@ -41,6 +41,43 @@ import {
 
 import type { PlatformWire, UserWireBank, YieldDisplayPolicy, AutoTradePlan, Transaction } from '../types';
 
+const AUTOTRADE_LIVE_STATUSES = [
+  'Scanning NASDAQ order flow…',
+  'AI engine optimizing entry windows…',
+  'Monitoring TSLA liquidity…',
+  'Routing micro-orders across sessions…',
+  'Calibrating today\'s yield target…',
+];
+
+function AutoTradeLiveStatus() {
+  const [statusIndex, setStatusIndex] = useState(0);
+
+  React.useEffect(() => {
+    const timer = setInterval(() => {
+      setStatusIndex((prev) => (prev + 1) % AUTOTRADE_LIVE_STATUSES.length);
+    }, 3500);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2.5">
+      <Activity className="h-3.5 w-3.5 text-emerald-400 shrink-0 animate-pulse" />
+      <p className="text-[10px] text-slate-300 font-medium leading-snug flex-1 min-w-0 transition-opacity duration-500">
+        {AUTOTRADE_LIVE_STATUSES[statusIndex]}
+      </p>
+      <span className="flex items-center gap-1 shrink-0" aria-hidden>
+        {[0, 1, 2].map((dot) => (
+          <span
+            key={dot}
+            className="h-1 w-1 rounded-full bg-emerald-400/90 animate-bounce"
+            style={{ animationDelay: `${dot * 140}ms` }}
+          />
+        ))}
+      </span>
+    </div>
+  );
+}
+
 export interface DashboardContentProps {
   sidebarActiveTab: 'portfolio' | 'funding' | 'wallet' | 'chat' | 'settings';
   setSidebarActiveTab: (tab: 'portfolio' | 'funding' | 'wallet' | 'chat' | 'settings') => void;
@@ -434,86 +471,69 @@ export default function DashboardContent(props: DashboardContentProps) {
           </div>
 
           {manualPosition && (
-            <div className="bg-gradient-to-br from-emerald-900 to-emerald-950 rounded-3xl shadow-[0_20px_50px_-12px_rgba(6,78,59,0.45)] overflow-hidden text-white">
-              <div className="px-5 md:px-7 pt-5 md:pt-6 pb-4 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 border border-white/10">
-                    <TrendingUp className="h-4 w-4 text-emerald-300" />
-                  </span>
-                  <div>
-                    <h3 className="font-extrabold text-sm sm:text-base tracking-tight leading-none">Your TSLA Investment</h3>
-                    <p className="text-[10px] text-emerald-200/80 mt-1 font-medium">Manual buy · held in your portfolio</p>
-                  </div>
-                </div>
-                <span className="text-[10px] px-2.5 py-1 rounded-full font-mono font-bold bg-white/10 text-emerald-100 border border-white/10">
-                  {manualPosition.shares.toFixed(4)} shares
-                </span>
-              </div>
+            <section className="font-sans" aria-label="Manual TSLA investment">
+              <h3 className="font-semibold text-slate-900 text-base tracking-tight">Your TSLA Investment</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Manual position in your portfolio</p>
 
-              <div className="px-5 md:px-7">
-                <div className="rounded-2xl bg-white/[0.08] border border-white/10 px-4 py-4 backdrop-blur-sm">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <span className="text-[9px] uppercase tracking-[0.15em] text-emerald-200/70 font-bold block">You invested</span>
-                      <span className="text-2xl sm:text-3xl font-black font-mono text-white mt-1.5 block leading-none">
-                        ${fmt(manualPosition.costBasis)}
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[9px] uppercase tracking-[0.15em] text-emerald-200/70 font-bold block">Market value</span>
-                      <span className="text-2xl sm:text-3xl font-black font-mono text-white mt-1.5 block leading-none">
-                        ${fmt(manualPosition.marketValue)}
-                      </span>
-                    </div>
-                  </div>
+              <dl className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-5 text-sm">
+                <div>
+                  <dt className="text-[11px] text-slate-500 font-medium">Invested</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">${fmt(manualPosition.costBasis)}</dd>
                 </div>
-              </div>
-
-              <div className="px-5 md:px-7 pt-4 pb-6">
-                <div className="flex items-center justify-between text-[11px] mb-2">
-                  <span className="text-emerald-200/80 font-medium">Unrealized gain / loss</span>
-                  <span className={`font-mono font-black ${manualPosition.pnl >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                <div>
+                  <dt className="text-[11px] text-slate-500 font-medium">Market value</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">${fmt(manualPosition.marketValue)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-slate-500 font-medium">Shares</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">{manualPosition.shares.toFixed(4)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-slate-500 font-medium">Unrealized P/L</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">
                     {manualPosition.pnl >= 0 ? '+' : '-'}${fmt(Math.abs(manualPosition.pnl))}
-                    <span className="text-emerald-200/70 font-semibold ml-1.5">
+                    <span className="text-slate-500 font-normal text-xs ml-1">
                       ({manualPosition.pnl >= 0 ? '+' : ''}{manualPosition.pnlPct.toFixed(2)}%)
                     </span>
-                  </span>
+                  </dd>
                 </div>
-                <div className="grid grid-cols-2 gap-3 text-[10px] text-emerald-100/90 font-mono">
-                  <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2.5">
-                    <span className="block text-emerald-200/60 uppercase text-[8px] font-bold tracking-wider mb-0.5">Avg entry</span>
-                    ${portfolio.avg_price.toFixed(2)}
-                  </div>
-                  <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2.5">
-                    <span className="block text-emerald-200/60 uppercase text-[8px] font-bold tracking-wider mb-0.5">Live price</span>
-                    ${tslaPrice.toFixed(2)}
-                  </div>
+                <div>
+                  <dt className="text-[11px] text-slate-500 font-medium">Avg entry</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">${portfolio.avg_price.toFixed(2)}</dd>
                 </div>
-                {manualPosition.lastBuy && (
-                  <p className="text-[10px] text-emerald-200/60 mt-3 leading-relaxed">
-                    Last buy{' '}
-                    {new Date(manualPosition.lastBuy.timestamp).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}{' '}
-                    · ${fmt(manualPosition.lastBuy.amount)}
-                  </p>
-                )}
-              </div>
-            </div>
+                <div>
+                  <dt className="text-[11px] text-slate-500 font-medium">Live price</dt>
+                  <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">${tslaPrice.toFixed(2)}</dd>
+                </div>
+              </dl>
+
+              {manualPosition.lastBuy && (
+                <p className="text-xs text-slate-500 mt-4">
+                  Last purchase{' '}
+                  {new Date(manualPosition.lastBuy.timestamp).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+                  {' · '}${fmt(manualPosition.lastBuy.amount)}
+                </p>
+              )}
+            </section>
           )}
 
-          {/* Position overview */}
-          <div className="bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] select-none overflow-hidden" id="positions-table-dashboard">
-            <div className="p-5 md:p-7 flex items-center justify-between border-b border-slate-50">
+          {/* Position overview — open by default, user can collapse */}
+          <details open className="group bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] select-none overflow-hidden" id="positions-table-dashboard">
+            <summary className="p-5 md:p-7 flex items-center justify-between cursor-pointer list-none appearance-none font-sans [&::-webkit-details-marker]:hidden hover:bg-slate-50 transition-colors">
               <div>
                 <h3 className="font-extrabold text-slate-900 text-lg sm:text-xl tracking-tight">{positionView.sectionTitle}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">{positionView.sectionSubtitle}</p>
               </div>
-            </div>
+              <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center group-open:-scale-y-100 transition-transform duration-300">
+                <ChevronDown className="w-4 h-4 text-slate-500" />
+              </div>
+            </summary>
 
-            <div className="p-5 md:p-7 pt-0 md:pt-0">
+            <div className="p-5 md:p-7 pt-0 md:pt-0 border-t border-slate-50">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4">
                 <div className="bg-slate-50/80 p-4 rounded-2xl flex flex-col gap-3">
                   <span className="text-[10px] text-slate-500 uppercase font-semibold tracking-wide">Shares held</span>
@@ -591,18 +611,26 @@ export default function DashboardContent(props: DashboardContentProps) {
                 </div>
               </div>
             </div>
-          </div>
+          </details>
 
           {activePlanViews.map(({ plan, todayEntry, dayNumber, realized, progressPct, cycleComplete }) => (
             <div key={plan.id} className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.45)] overflow-hidden text-white">
               <div className="px-5 md:px-7 pt-5 md:pt-6 pb-4 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="relative flex h-2.5 w-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0">
                     <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 animate-ping" />
                     <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
                   </span>
-                  <div>
-                    <h3 className="font-extrabold text-sm sm:text-base tracking-tight leading-none">AutoTrade Active</h3>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-extrabold text-sm sm:text-base tracking-tight leading-none">AutoTrade Active</h3>
+                      {!cycleComplete && (
+                        <span className="inline-flex items-center gap-1 text-[8px] font-bold uppercase tracking-wider text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/25">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          AI running
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[10px] text-slate-400 mt-1 font-medium">
                       ${fmt(plan.amount)} · {plan.targetMultiplier.toFixed(2)}x target
                     </p>
@@ -659,11 +687,13 @@ export default function DashboardContent(props: DashboardContentProps) {
                       <span className="text-slate-400 font-medium">Cumulative gain</span>
                       <span className="font-mono font-black text-white">${fmt(realized)}</span>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden relative">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-300 transition-all duration-700"
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-300 transition-all duration-700 relative"
                         style={{ width: `${progressPct}%` }}
-                      />
+                      >
+                        <span className="absolute inset-0 rounded-full bg-white/20 animate-pulse" />
+                      </div>
                     </div>
                     <div className="flex items-center justify-between text-[10px] text-slate-500 mt-1.5 font-mono">
                       <span>{progressPct.toFixed(0)}% of cycle target</span>
@@ -671,7 +701,8 @@ export default function DashboardContent(props: DashboardContentProps) {
                     </div>
                   </div>
 
-                  <div className="px-5 md:px-7 pb-6 pt-4">
+                  <div className="px-5 md:px-7 pb-6 pt-4 space-y-3">
+                    <AutoTradeLiveStatus />
                     <p className="text-[10px] text-slate-500 leading-relaxed">
                       Daily allocations settle to your available balance. Tomorrow&apos;s result unlocks at the next trading session.
                     </p>
