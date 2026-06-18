@@ -1,12 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { adminDb } from '../utils/firebaseAdmin.js';
-import { verifyAuth, AuthError } from '../utils/verifyAuth.js';
+import { adminDb } from '../_utils/firebaseAdmin.js';
+import { verifyAuth, AuthError } from '../_utils/verifyAuth.js';
 import {
   buildAutoTradePlan,
   getUncreditedElapsedDays,
   todayIsoDate,
   type AutoTradePlan,
-} from '../utils/autotrade.js';
+} from '../_utils/autotrade.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {

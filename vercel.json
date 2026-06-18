@@ -3,8 +3,8 @@
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "functions": {
-    "api/*.ts": {
-      "includeFiles": "api/handlers/**,api/utils/**"
+    "api/[...path].ts": {
+      "includeFiles": "api/_handlers/**,api/_utils/**"
     }
   }
 }

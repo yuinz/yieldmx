@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from '../utils/firebaseAdmin.js';
-import { verifyAuth, AuthError } from '../utils/verifyAuth.js';
-import { sendTelegramAdmin } from '../utils/telegramAdmin.js';
+import { adminDb } from '../_utils/firebaseAdmin.js';
+import { verifyAuth, AuthError } from '../_utils/verifyAuth.js';
+import { sendTelegramAdmin } from '../_utils/telegramAdmin.js';
 
 type FundingType = 'WIRE_DEPOSIT' | 'CRYPTO_WITHDRAWAL' | 'WIRE_WITHDRAWAL';
 

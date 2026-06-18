@@ -119,6 +119,7 @@ export default function App() {
   const [investMode, setInvestMode] = useState<'AMOUNT' | 'SHARES'>('AMOUNT');
   const [inputValue, setInputValue] = useState('500.00');
   const [reviewOrderModal, setReviewOrderModal] = useState(false);
+  const [tradeExecuting, setTradeExecuting] = useState(false);
 
   // ── Funding desk ──────────────────────────────────────────────────────────
   const [sidebarFlowType, setSidebarFlowType] = useState<'DEPOSIT' | 'WITHDRAWAL'>('DEPOSIT');
@@ -485,8 +486,8 @@ export default function App() {
     : '$0.00';
 
   const executeBuyOrder = async () => {
-    if (!userData || !firebaseUser) return;
-    setReviewOrderModal(false);
+    if (!userData || !firebaseUser || tradeExecuting) return;
+    setTradeExecuting(true);
     setErrorMessage(null);
     try {
       const data = await apiPost<{ message: string }>('/api/execute-trade', {
@@ -495,16 +496,19 @@ export default function App() {
         inputValue: currentValNum,
         tslaPrice,
       });
+      setReviewOrderModal(false);
       setSuccessMessage(data.message);
       setInputValue('');
     } catch (e: any) {
       setErrorMessage(e.message || 'Buy order failed.');
+    } finally {
+      setTradeExecuting(false);
     }
   };
 
   const executeSellOrder = async () => {
-    if (!userData || !firebaseUser) return;
-    setReviewOrderModal(false);
+    if (!userData || !firebaseUser || tradeExecuting) return;
+    setTradeExecuting(true);
     setErrorMessage(null);
     try {
       const data = await apiPost<{ message: string }>('/api/execute-trade', {
@@ -513,10 +517,13 @@ export default function App() {
         inputValue: currentValNum,
         tslaPrice,
       });
+      setReviewOrderModal(false);
       setSuccessMessage(data.message);
       setInputValue('');
     } catch (e: any) {
       setErrorMessage(e.message || 'Sell order failed.');
+    } finally {
+      setTradeExecuting(false);
     }
   };
 
@@ -1669,6 +1676,7 @@ export default function App() {
                     autoTradePlans={userData?.autotrades ?? []}
                     onSaveAutoTrade={handleSaveAutoTrade}
                     autoTradeSaving={autoTradeSaving}
+                    tradeExecuting={tradeExecuting}
                     fundingConfirm={fundingConfirm}
                     onDismissFundingConfirm={() => setFundingConfirm(null)}
                     firebaseUser={firebaseUser}
@@ -1702,9 +1710,15 @@ export default function App() {
             <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
               className="bg-white rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl border border-slate-200 font-sans">
               <div className="bg-[#A81C24] text-white p-5 select-none relative">
-                <button onClick={() => setReviewOrderModal(false)} className="absolute top-4 right-4 text-white/85 hover:text-white hover:bg-white/10 p-1.5 rounded-full cursor-pointer"><X className="h-4 w-4" /></button>
-                <div className="text-[10px] uppercase font-bold text-red-100 tracking-wider">Security Gate</div>
-                <h3 className="text-lg font-extrabold text-white leading-tight">Review Order</h3>
+                <button
+                  type="button"
+                  onClick={() => !tradeExecuting && setReviewOrderModal(false)}
+                  disabled={tradeExecuting}
+                  className="absolute top-4 right-4 text-white/85 hover:text-white hover:bg-white/10 p-1.5 rounded-full cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+                <h3 className="text-lg font-extrabold text-white leading-tight">Order summary</h3>
               </div>
               <div className="p-5 space-y-5">
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-xs font-semibold select-none text-slate-700">
@@ -1723,8 +1737,21 @@ export default function App() {
                   <Info className="h-4 w-4 text-[#A81C24] shrink-0 mt-0.5" />
                   <p>Order routed to NASDAQ matching engines under Regulation NMS. Commission: $0.00.</p>
                 </div>
-                <button type="button" onClick={activeExecuteTab === 'BUY' ? executeBuyOrder : executeSellOrder}
-                  className="w-full py-3 bg-[#A81C24] hover:bg-[#8f151c] text-white font-extrabold rounded-full text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer">Confirm Order</button>
+                <button
+                  type="button"
+                  onClick={activeExecuteTab === 'BUY' ? executeBuyOrder : executeSellOrder}
+                  disabled={tradeExecuting}
+                  className="w-full py-3 bg-[#A81C24] hover:bg-[#8f151c] disabled:bg-[#A81C24]/70 text-white font-extrabold rounded-full text-xs uppercase tracking-widest transition-colors shadow-md cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {tradeExecuting ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      <span>Placing order...</span>
+                    </>
+                  ) : (
+                    <span>Confirm</span>
+                  )}
+                </button>
               </div>
             </motion.div>
           </div>

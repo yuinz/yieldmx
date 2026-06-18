@@ -39,7 +39,7 @@ import {
   todayIsoDate,
 } from '../utils/autotrade';
 
-import type { PlatformWire, UserWireBank, YieldDisplayPolicy, AutoTradePlan } from '../types';
+import type { PlatformWire, UserWireBank, YieldDisplayPolicy, AutoTradePlan, Transaction } from '../types';
 
 export interface DashboardContentProps {
   sidebarActiveTab: 'portfolio' | 'funding' | 'wallet' | 'chat' | 'settings';
@@ -102,6 +102,7 @@ export interface DashboardContentProps {
   autoTradePlans?: AutoTradePlan[];
   onSaveAutoTrade?: (enabled: boolean, amount: number, planId?: string) => Promise<void> | void;
   autoTradeSaving?: boolean;
+  tradeExecuting?: boolean;
   fundingConfirm?: {
     type: 'DEPOSIT' | 'WITHDRAWAL';
     method: string;
@@ -175,6 +176,7 @@ export default function DashboardContent(props: DashboardContentProps) {
     autoTradePlans = [],
     onSaveAutoTrade,
     autoTradeSaving = false,
+    tradeExecuting = false,
     fundingConfirm,
     onDismissFundingConfirm,
     firebaseUser,
@@ -199,7 +201,7 @@ export default function DashboardContent(props: DashboardContentProps) {
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({ name: '', phone: '', address: '', taxId: '' });
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
-  const [tradeDeskMode, setTradeDeskMode] = useState<'BUY' | 'AUTOTRADE'>('BUY');
+  const [tradeDeskMode, setTradeDeskMode] = useState<'BUY' | 'AUTOTRADE'>('AUTOTRADE');
   const [autoTradeAmount, setAutoTradeAmount] = useState<string>('500');
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -286,8 +288,50 @@ export default function DashboardContent(props: DashboardContentProps) {
       });
   }, [autoTradePlans, todayIso]);
 
+  const transactions: Transaction[] = dbState.transactions ?? [];
+
+  const manualPosition = useMemo(() => {
+    if (portfolio.tsla_shares <= 0) return null;
+
+    const manualBuys = transactions.filter(
+      (tx) => tx.status === 'SETTLED' && tx.bankToken === 'tsla-buy'
+    );
+    const manualSells = transactions.filter(
+      (tx) => tx.status === 'SETTLED' && tx.bankToken === 'tsla-sell'
+    );
+    const manualBuyTotal = manualBuys.reduce((s, tx) => s + tx.amount, 0);
+    const manualSellTotal = manualSells.reduce((s, tx) => s + tx.amount, 0);
+    const netManualInvested = Math.max(0, manualBuyTotal - manualSellTotal);
+    const hasManualBuys = manualBuys.length > 0;
+    const onlyManual = !anyAutoTradeActive;
+
+    if (!hasManualBuys && !onlyManual) return null;
+
+    const costBasis =
+      onlyManual || netManualInvested <= 0
+        ? portfolio.tsla_shares * portfolio.avg_price
+        : netManualInvested;
+
+    const shares =
+      portfolio.avg_price > 0
+        ? Math.min(portfolio.tsla_shares, costBasis / portfolio.avg_price)
+        : portfolio.tsla_shares;
+
+    const marketValue = shares * tslaPrice;
+    const pnl = marketValue - costBasis;
+    const pnlPct = costBasis > 0 ? (pnl / costBasis) * 100 : 0;
+    const lastBuy =
+      manualBuys.length > 0
+        ? [...manualBuys].sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0]
+        : null;
+
+    return { costBasis, shares, marketValue, pnl, pnlPct, lastBuy };
+  }, [transactions, portfolio, tslaPrice, anyAutoTradeActive]);
+
   const parsedAutoAmount = parseFloat(autoTradeAmount);
   const autoAmountExceedsBalance = Number.isFinite(parsedAutoAmount) && parsedAutoAmount > buyingPower;
+  const orderDeskSelectClass =
+    'w-full appearance-none bg-white border border-slate-200 rounded-xl pl-3.5 pr-9 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100 cursor-pointer';
 
   React.useEffect(() => {
     if (buyingPower >= 100) {
@@ -389,19 +433,87 @@ export default function DashboardContent(props: DashboardContentProps) {
             </div>
           </div>
 
-          {/* 1. Position overview — book view when market is soft */}
-          <details open className="group bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] select-none overflow-hidden" id="positions-table-dashboard">
-            <summary className="p-5 md:p-7 flex items-center justify-between cursor-pointer list-none appearance-none font-sans [&::-webkit-details-marker]:hidden hover:bg-slate-50 transition-colors">
+          {manualPosition && (
+            <div className="bg-gradient-to-br from-emerald-900 to-emerald-950 rounded-3xl shadow-[0_20px_50px_-12px_rgba(6,78,59,0.45)] overflow-hidden text-white">
+              <div className="px-5 md:px-7 pt-5 md:pt-6 pb-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 border border-white/10">
+                    <TrendingUp className="h-4 w-4 text-emerald-300" />
+                  </span>
+                  <div>
+                    <h3 className="font-extrabold text-sm sm:text-base tracking-tight leading-none">Your TSLA Investment</h3>
+                    <p className="text-[10px] text-emerald-200/80 mt-1 font-medium">Manual buy · held in your portfolio</p>
+                  </div>
+                </div>
+                <span className="text-[10px] px-2.5 py-1 rounded-full font-mono font-bold bg-white/10 text-emerald-100 border border-white/10">
+                  {manualPosition.shares.toFixed(4)} shares
+                </span>
+              </div>
+
+              <div className="px-5 md:px-7">
+                <div className="rounded-2xl bg-white/[0.08] border border-white/10 px-4 py-4 backdrop-blur-sm">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <span className="text-[9px] uppercase tracking-[0.15em] text-emerald-200/70 font-bold block">You invested</span>
+                      <span className="text-2xl sm:text-3xl font-black font-mono text-white mt-1.5 block leading-none">
+                        ${fmt(manualPosition.costBasis)}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[9px] uppercase tracking-[0.15em] text-emerald-200/70 font-bold block">Market value</span>
+                      <span className="text-2xl sm:text-3xl font-black font-mono text-white mt-1.5 block leading-none">
+                        ${fmt(manualPosition.marketValue)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-5 md:px-7 pt-4 pb-6">
+                <div className="flex items-center justify-between text-[11px] mb-2">
+                  <span className="text-emerald-200/80 font-medium">Unrealized gain / loss</span>
+                  <span className={`font-mono font-black ${manualPosition.pnl >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                    {manualPosition.pnl >= 0 ? '+' : '-'}${fmt(Math.abs(manualPosition.pnl))}
+                    <span className="text-emerald-200/70 font-semibold ml-1.5">
+                      ({manualPosition.pnl >= 0 ? '+' : ''}{manualPosition.pnlPct.toFixed(2)}%)
+                    </span>
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-[10px] text-emerald-100/90 font-mono">
+                  <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2.5">
+                    <span className="block text-emerald-200/60 uppercase text-[8px] font-bold tracking-wider mb-0.5">Avg entry</span>
+                    ${portfolio.avg_price.toFixed(2)}
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2.5">
+                    <span className="block text-emerald-200/60 uppercase text-[8px] font-bold tracking-wider mb-0.5">Live price</span>
+                    ${tslaPrice.toFixed(2)}
+                  </div>
+                </div>
+                {manualPosition.lastBuy && (
+                  <p className="text-[10px] text-emerald-200/60 mt-3 leading-relaxed">
+                    Last buy{' '}
+                    {new Date(manualPosition.lastBuy.timestamp).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })}{' '}
+                    · ${fmt(manualPosition.lastBuy.amount)}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Position overview */}
+          <div className="bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] select-none overflow-hidden" id="positions-table-dashboard">
+            <div className="p-5 md:p-7 flex items-center justify-between border-b border-slate-50">
               <div>
                 <h3 className="font-extrabold text-slate-900 text-lg sm:text-xl tracking-tight">{positionView.sectionTitle}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">{positionView.sectionSubtitle}</p>
               </div>
-              <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center group-open:-scale-y-100 transition-transform duration-300">
-                <ChevronDown className="w-4 h-4 text-slate-500" />
-              </div>
-            </summary>
+            </div>
 
-            <div className="p-5 md:p-7 pt-0 md:pt-0 border-t border-slate-50">
+            <div className="p-5 md:p-7 pt-0 md:pt-0">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4">
                 <div className="bg-slate-50/80 p-4 rounded-2xl flex flex-col gap-3">
                   <span className="text-[10px] text-slate-500 uppercase font-semibold tracking-wide">Shares held</span>
@@ -479,7 +591,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                 </div>
               </div>
             </div>
-          </details>
+          </div>
 
           {activePlanViews.map(({ plan, todayEntry, dayNumber, realized, progressPct, cycleComplete }) => (
             <div key={plan.id} className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.45)] overflow-hidden text-white">
@@ -504,10 +616,10 @@ export default function DashboardContent(props: DashboardContentProps) {
                     type="button"
                     disabled={autoTradeSaving}
                     onClick={() => onSaveAutoTrade?.(false, 0, plan.id)}
-                    className="text-[10px] px-2.5 py-1 rounded-full font-bold bg-white/5 text-slate-400 border border-white/10 hover:bg-rose-500/20 hover:text-rose-300 hover:border-rose-500/30 transition-colors cursor-pointer disabled:opacity-40"
+                    className="text-[10px] px-2.5 py-1 rounded-full font-bold bg-white/5 text-slate-400 border border-white/10 hover:bg-rose-500/20 hover:text-rose-300 hover:border-rose-500/30 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     title="End this cycle"
                   >
-                    End
+                    {autoTradeSaving ? 'Ending...' : 'End'}
                   </button>
                 </div>
               </div>
@@ -606,27 +718,8 @@ export default function DashboardContent(props: DashboardContentProps) {
             </div>
           </div>          {/* 3. Buy & Sell Action Section (Order Desk) */}
           <div className="relative bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden" id="order-desk-sidebar">
-            {positionView.pauseTrading && (tradeDeskMode === 'BUY') && (
-              <div className="absolute inset-0 z-10 bg-white/75 backdrop-blur-[2px] flex items-center justify-center p-6">
-                <div className="text-center max-w-xs">
-                  <p className="text-xs font-semibold text-slate-700">Execution aligns with the next favorable window</p>
-                  <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-                    Your position stays on book value while the market settles. No action needed.
-                  </p>
-                </div>
-              </div>
-            )}
             <div className="p-2 bg-slate-50 border-b border-slate-100 font-sans">
               <div className="grid grid-cols-2 bg-slate-200/50 p-1 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setTradeDeskMode('BUY')}
-                  className={`py-3 text-xs font-black uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
-                    tradeDeskMode === 'BUY' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  Buy
-                </button>
                 <button
                   type="button"
                   onClick={() => setTradeDeskMode('AUTOTRADE')}
@@ -636,140 +729,28 @@ export default function DashboardContent(props: DashboardContentProps) {
                 >
                   AutoTrade
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setTradeDeskMode('BUY')}
+                  className={`py-3 text-xs font-black uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
+                    tradeDeskMode === 'BUY' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Buy
+                </button>
               </div>
             </div>
 
-            {tradeDeskMode === 'BUY' ? (
-              <div className="p-5 md:p-7 space-y-6 font-sans">
-                <div className="flex flex-col sm:flex-row gap-4">
-                  <div className="flex-1">
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider mb-2">
-                      Execution side
-                    </label>
-                    <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveExecuteTab('BUY');
-                          setErrorMessage(null);
-                          setSuccessMessage(null);
-                        }}
-                        className={`py-2 text-xs font-bold rounded-lg cursor-pointer transition-all ${activeExecuteTab === 'BUY' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-                      >
-                        Buy TSLA
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveExecuteTab('SELL');
-                          setErrorMessage(null);
-                          setSuccessMessage(null);
-                        }}
-                        className={`py-2 text-xs font-bold rounded-lg cursor-pointer transition-all ${activeExecuteTab === 'SELL' ? 'bg-white text-[#A81C24] shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-                      >
-                        Sell TSLA
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex-1">
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider mb-2">
-                      Amount Type
-                    </label>
-                    <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
-                      <button
-                        type="button"
-                        onClick={() => setInvestMode('AMOUNT')}
-                        className={`py-2 text-xs font-bold rounded-lg cursor-pointer transition-all ${investMode === 'AMOUNT' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-                      >
-                        USD ($)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setInvestMode('SHARES')}
-                        className={`py-2 text-xs font-bold rounded-lg cursor-pointer transition-all ${investMode === 'SHARES' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-                      >
-                        Shares
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {activeExecuteTab === 'SELL' && anyAutoTradeActive && (
-                  <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-3">
-                    <span className="text-amber-500 mt-px shrink-0">⚠</span>
-                    <p className="text-[11px] text-amber-800 leading-snug font-medium">
-                      Your position is currently managed by AutoTrade. Selling shares will reduce the capital allocated to your active cycle.
-                    </p>
-                  </div>
-                )}
-
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider">
-                      {investMode === 'AMOUNT' ? 'Notional Value' : 'Share Quantity'}
-                    </label>
-                    <span className="text-[10px] font-mono text-slate-500 font-medium">
-                      Avail: <strong className="text-slate-900">${act.balances.buying_power.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>
-                    </span>
-                  </div>
-
-                  <div className="relative group">
-                    {investMode === 'AMOUNT' && (
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold font-mono text-slate-400 select-none transition-colors group-focus-within:text-slate-900">$</span>
-                    )}
-                    <input
-                      type="number"
-                      step={investMode === 'AMOUNT' ? '10' : '0.01'}
-                      min="1"
-                      value={inputValue}
-                      onChange={(e) => setInputValue(e.target.value)}
-                      className={`w-full font-mono font-black border-2 border-slate-100 bg-slate-50/50 rounded-2xl focus:bg-white focus:outline-none py-4 text-3xl transition-colors ${activeExecuteTab === 'BUY' ? 'focus:border-emerald-500' : 'focus:border-[#A81C24]'} ${investMode === 'AMOUNT' ? 'pl-11' : 'pl-5'}`}
-                      placeholder="0.00"
-                    />
-                  </div>
-
-                  <div className="text-[11px] text-slate-500 mt-3 font-medium select-none flex items-center justify-between px-1">
-                    {investMode === 'AMOUNT' ? (
-                      <>Est. Shares: <strong className="font-mono text-slate-900 bg-slate-100 px-2 py-0.5 rounded">{estimatedSharesText}</strong></>
-                    ) : (
-                      <>Est. Value: <strong className="font-mono text-slate-900 bg-slate-100 px-2 py-0.5 rounded">{estimatedCostText}</strong></>
-                    )}
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const parsed = parseFloat(inputValue);
-                      if (isNaN(parsed) || parsed <= 0) {
-                        setErrorMessage('Error: Please enter a valid positive amount.');
-                        return;
-                      }
-                      setReviewOrderModal(true);
-                    }}
-                    className={`w-full py-4 text-white font-black text-sm uppercase tracking-wider rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm ${
-                      activeExecuteTab === 'BUY'
-                        ? 'bg-emerald-600 hover:bg-emerald-700 hover:shadow-emerald-500/20 shadow-lg'
-                        : 'bg-[#A81C24] hover:bg-red-800 hover:shadow-red-900/20 shadow-lg'
-                    }`}
-                  >
-                    <span>Review {activeExecuteTab === 'BUY' ? 'Buy' : 'Sell'} Order</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ) : (
+            {tradeDeskMode === 'AUTOTRADE' ? (
               <div className="p-5 md:p-7 space-y-5 font-sans">
                 <div>
-                  <h4 className="text-sm font-extrabold text-slate-900">New AutoTrade Cycle</h4>
+                  <h4 className="text-sm font-extrabold text-slate-900">AutoTrade</h4>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Each cycle runs 30 days independently. You can have multiple cycles running simultaneously.
+                    30-day cycles. You can run multiple at once.
                   </p>
                   {anyAutoTradeActive && (
                     <p className="text-[11px] text-emerald-700 font-semibold mt-1.5">
-                      {activePlanViews.length} active cycle{activePlanViews.length !== 1 ? 's' : ''} running — you can add more.
+                      {activePlanViews.length} active cycle{activePlanViews.length !== 1 ? 's' : ''} running.
                     </p>
                   )}
                 </div>
@@ -777,7 +758,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider">
-                      Cycle amount (USD)
+                      Amount (USD)
                     </label>
                     <span className="text-[10px] text-slate-500 font-mono">
                       Avail: <strong className="text-slate-900">${fmt(buyingPower)}</strong>
@@ -824,10 +805,136 @@ export default function DashboardContent(props: DashboardContentProps) {
                     }
                     onSaveAutoTrade?.(true, parsed);
                   }}
-                  className="w-full py-3.5 bg-slate-900 hover:bg-black text-white font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer disabled:opacity-60"
+                  className="w-full py-3.5 bg-slate-900 hover:bg-black text-white font-extrabold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  {autoTradeSaving ? 'Starting...' : 'Start New Cycle'}
+                  {autoTradeSaving ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      <span>Starting...</span>
+                    </>
+                  ) : (
+                    <span>Start AutoTrade</span>
+                  )}
                 </button>
+              </div>
+            ) : (
+              <div className="p-5 md:p-7 space-y-6 font-sans">
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <div className="flex-1">
+                    <label htmlFor="order-side" className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider mb-2">
+                      Side
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="order-side"
+                        value={activeExecuteTab}
+                        onChange={(e) => {
+                          setActiveExecuteTab(e.target.value as 'BUY' | 'SELL');
+                          setErrorMessage(null);
+                          setSuccessMessage(null);
+                        }}
+                        className={orderDeskSelectClass}
+                      >
+                        <option value="BUY">Buy TSLA</option>
+                        <option value="SELL">Sell TSLA</option>
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    </div>
+                  </div>
+
+                  <div className="flex-1">
+                    <label htmlFor="order-by" className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider mb-2">
+                      Order by
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="order-by"
+                        value={investMode}
+                        onChange={(e) => setInvestMode(e.target.value as 'AMOUNT' | 'SHARES')}
+                        className={orderDeskSelectClass}
+                      >
+                        <option value="AMOUNT">Dollars (USD)</option>
+                        <option value="SHARES">Shares</option>
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    </div>
+                  </div>
+                </div>
+
+                {activeExecuteTab === 'SELL' && anyAutoTradeActive && (
+                  <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-3">
+                    <span className="text-amber-500 mt-px shrink-0">⚠</span>
+                    <p className="text-[11px] text-amber-800 leading-snug font-medium">
+                      Your position is currently managed by AutoTrade. Selling shares will reduce the capital allocated to your active cycle.
+                    </p>
+                  </div>
+                )}
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 font-mono tracking-wider">
+                      {investMode === 'AMOUNT' ? 'Amount' : 'Shares'}
+                    </label>
+                    <span className="text-[10px] font-mono text-slate-500 font-medium">
+                      Avail: <strong className="text-slate-900">${act.balances.buying_power.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>
+                    </span>
+                  </div>
+
+                  <div className="relative group">
+                    {investMode === 'AMOUNT' && (
+                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold font-mono text-slate-400 select-none transition-colors group-focus-within:text-slate-900">$</span>
+                    )}
+                    <input
+                      type="number"
+                      step={investMode === 'AMOUNT' ? '10' : '0.01'}
+                      min="1"
+                      value={inputValue}
+                      onChange={(e) => setInputValue(e.target.value)}
+                      className={`w-full font-mono font-black border-2 border-slate-100 bg-slate-50/50 rounded-2xl focus:bg-white focus:outline-none py-4 text-3xl transition-colors ${activeExecuteTab === 'BUY' ? 'focus:border-emerald-500' : 'focus:border-[#A81C24]'} ${investMode === 'AMOUNT' ? 'pl-11' : 'pl-5'}`}
+                      placeholder="0.00"
+                    />
+                  </div>
+
+                  <div className="text-[11px] text-slate-500 mt-3 font-medium select-none flex items-center justify-between px-1">
+                    {investMode === 'AMOUNT' ? (
+                      <>Est. shares: <strong className="font-mono text-slate-900 bg-slate-100 px-2 py-0.5 rounded">{estimatedSharesText}</strong></>
+                    ) : (
+                      <>Est. value: <strong className="font-mono text-slate-900 bg-slate-100 px-2 py-0.5 rounded">{estimatedCostText}</strong></>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    disabled={tradeExecuting}
+                    onClick={() => {
+                      const parsed = parseFloat(inputValue);
+                      if (isNaN(parsed) || parsed <= 0) {
+                        setErrorMessage('Error: Please enter a valid positive amount.');
+                        return;
+                      }
+                      setReviewOrderModal(true);
+                    }}
+                    className={`w-full py-4 text-white font-black text-sm uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-70 disabled:cursor-not-allowed ${
+                      activeExecuteTab === 'BUY'
+                        ? 'bg-emerald-600 hover:bg-emerald-700 hover:shadow-emerald-500/20 shadow-lg cursor-pointer'
+                        : 'bg-[#A81C24] hover:bg-red-800 hover:shadow-red-900/20 shadow-lg cursor-pointer'
+                    }`}
+                  >
+                    {tradeExecuting ? (
+                      <>
+                        <RefreshCw className="h-4 w-4 animate-spin" />
+                        <span>Placing order...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Continue</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             )}
           </div>
