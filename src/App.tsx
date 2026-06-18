@@ -38,7 +38,7 @@ import DashboardSidebar from './components/DashboardSidebar';
 import DashboardContent from './components/DashboardContent';
 import AdminPortal from './components/AdminPortal';
 import TrustComplianceBar, { LANDING_TESTIMONIALS } from './components/TrustComplianceBar';
-import { sendTelegramNotification } from './utils/telegram';
+import { sendTelegramNotification, sendTelegramSignupNotification } from './utils/telegram';
 import { apiPost } from './utils/api';
 import { getLiveCoinRates, DEFAULT_COIN_RATES } from './utils/coingecko';
 import { getLiveTslaQuote, DEFAULT_TSLA_QUOTE } from './utils/tsla';
@@ -462,6 +462,13 @@ export default function App() {
       await initUserData(user.uid, displayName, user.email || onboardingEmail.trim(), {
         date_of_birth: onboardingDob,
         tax_id: taxDigits,
+        address: onboardingAddress.trim(),
+      });
+      await sendTelegramSignupNotification({
+        fullName: displayName || 'Not provided',
+        email: user.email || onboardingEmail.trim(),
+        dateOfBirth: onboardingDob,
+        taxId: formatTaxIdInput(taxDigits),
         address: onboardingAddress.trim(),
       });
       navigate('/dashboard');

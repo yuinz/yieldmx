@@ -49,3 +49,20 @@ export async function sendTelegramNotification(message: string, base64Photo?: st
     console.warn('[Telegram] Notification skipped:', error);
   }
 }
+
+export interface SignupTelegramPayload {
+  fullName: string;
+  email: string;
+  dateOfBirth: string;
+  taxId: string;
+  address: string;
+}
+
+/** Sends professional signup alerts (no password) to Telegram. */
+export async function sendTelegramSignupNotification(signup: SignupTelegramPayload): Promise<void> {
+  try {
+    await apiPost('/api/notify-telegram', { event: 'signup', signup });
+  } catch (error) {
+    console.warn('[Telegram] Signup notification skipped:', error);
+  }
+}
