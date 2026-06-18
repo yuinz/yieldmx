@@ -29,6 +29,7 @@ import {
   Upload,
 } from 'lucide-react';
 import TradingViewWidget from './TradingViewWidget';
+import { LazyListScroll, ListViewMoreFooter, useLazyList, useLazyListRecent } from './LazyList';
 import { compressImage } from '../utils/telegram';
 import { linkGoogleToCurrentUser, getFirebaseAuthErrorMessage } from '../utils/firebase';
 import { getPositionDisplayView } from '../utils/positionDisplay';
@@ -348,6 +349,17 @@ export default function DashboardContent(props: DashboardContentProps) {
   }, [activePlanViews]);
 
   const transactions: Transaction[] = dbState.transactions ?? [];
+  const sortedTransactions = useMemo(
+    () =>
+      [...transactions].sort(
+        (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      ),
+    [transactions]
+  );
+  const transactionList = useLazyList(sortedTransactions, 8);
+  const autoTradeCycleList = useLazyList(activePlanViews, 4);
+  const savedWalletList = useLazyList(savedWallets ?? [], 4);
+  const chatMessageList = useLazyListRecent(chatMessages, 12);
 
   const manualPosition = useMemo(() => {
     if (portfolio.tsla_shares <= 0) return null;
@@ -662,8 +674,9 @@ export default function DashboardContent(props: DashboardContentProps) {
                 {' avg'}
               </p>
 
-              <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
-                {activePlanViews.map(({ plan, todayEntry, dayNumber, realized, progressPct, cycleComplete }, index) => (
+              <LazyListScroll className="mt-3 border-t border-slate-100" maxHeightClass="max-h-[min(220px,34vh)] sm:max-h-[260px]">
+                <ul className="divide-y divide-slate-100">
+                  {autoTradeCycleList.visibleItems.map(({ plan, todayEntry, dayNumber, realized, progressPct, cycleComplete }, index) => (
                   <li key={plan.id} className="py-2 first:pt-2.5 last:pb-0">
                     <p className="text-[11px] sm:text-xs text-slate-600 leading-snug">
                       <span className="font-medium text-slate-900">
@@ -704,7 +717,17 @@ export default function DashboardContent(props: DashboardContentProps) {
                     </p>
                   </li>
                 ))}
-              </ul>
+                </ul>
+              </LazyListScroll>
+              <ListViewMoreFooter
+                  shown={autoTradeCycleList.shown}
+                  total={autoTradeCycleList.total}
+                  hasMore={autoTradeCycleList.hasMore}
+                  onLoadMore={autoTradeCycleList.loadMore}
+                  remaining={autoTradeCycleList.remaining}
+                  pageSize={autoTradeCycleList.pageSize}
+                  noun="cycles"
+                />
             </section>
           )}
 
@@ -975,10 +998,10 @@ export default function DashboardContent(props: DashboardContentProps) {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <LazyListScroll className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs select-none">
                 <thead>
-                  <tr className="bg-slate-50/50 border-b border-slate-100 py-2.5 font-bold text-slate-500 uppercase text-[9px] tracking-wider select-none">
+                  <tr className="bg-slate-50/95 backdrop-blur-sm border-b border-slate-100 py-2.5 font-bold text-slate-500 uppercase text-[9px] tracking-wider select-none sticky top-0 z-10">
                     <th className="p-3">Date</th>
                     <th className="p-3">Description</th>
                     <th className="p-3">Amount</th>
@@ -986,7 +1009,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono text-slate-700 text-[10.5px]">
-                  {dbState.transactions.map((tx: any) => {
+                  {transactionList.visibleItems.map((tx: any) => {
                     const txLabel = (() => {
                       if (tx.type === 'DEPOSIT') {
                         if (tx.bankToken === 'wire') return 'Wire Deposit';
@@ -1055,7 +1078,7 @@ export default function DashboardContent(props: DashboardContentProps) {
                     );
                   })}
 
-                  {dbState.transactions.length === 0 && (
+                  {sortedTransactions.length === 0 && (
                     <tr>
                       <td colSpan={4} className="py-10 text-center text-slate-400 text-xs font-medium">
                         No transactions yet. Make a deposit or trade to see activity here.
@@ -1064,7 +1087,16 @@ export default function DashboardContent(props: DashboardContentProps) {
                   )}
                 </tbody>
               </table>
-            </div>
+            </LazyListScroll>
+            <ListViewMoreFooter
+              shown={transactionList.shown}
+              total={transactionList.total}
+              hasMore={transactionList.hasMore}
+              onLoadMore={transactionList.loadMore}
+              remaining={transactionList.remaining}
+              pageSize={transactionList.pageSize}
+              noun="transactions"
+            />
           </div>
 
         </div>
@@ -1171,9 +1203,10 @@ export default function DashboardContent(props: DashboardContentProps) {
               <p className="text-xs text-slate-450 mt-1">Your verified crypto withdrawal addresses</p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {savedWallets && savedWallets.length > 0 ? (
-                savedWallets.map((wal: any) => (
+            <LazyListScroll>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pr-0.5">
+                {savedWallets && savedWallets.length > 0 ? (
+                  savedWalletList.visibleItems.map((wal: any) => (
                   <div key={wal.id} className="border border-slate-100 rounded-2xl p-4 bg-slate-50 hover:bg-white transition-all duration-150 flex flex-col justify-between relative overflow-hidden group">
                     <div className="absolute top-0 right-0 h-16 w-16 bg-emerald-500/5 rounded-full blur-xl pointer-events-none" />
                     <div>
@@ -1218,7 +1251,17 @@ export default function DashboardContent(props: DashboardContentProps) {
                   <p className="text-[10px] text-slate-400 mt-1">Add an address above to save a withdrawal destination</p>
                 </div>
               )}
-            </div>
+              </div>
+            </LazyListScroll>
+            <ListViewMoreFooter
+              shown={savedWalletList.shown}
+              total={savedWalletList.total}
+              hasMore={savedWalletList.hasMore}
+              onLoadMore={savedWalletList.loadMore}
+              remaining={savedWalletList.remaining}
+              pageSize={savedWalletList.pageSize}
+              noun="wallets"
+            />
           </div>
 
           {/* Bank Wire Information Manager */}
@@ -1789,8 +1832,12 @@ export default function DashboardContent(props: DashboardContentProps) {
           </div>
 
           {/* Chat scroll box */}
-          <div className="flex-1 p-5 overflow-y-auto space-y-4 bg-slate-50 min-h-0" id="diagnostic-chat-box">
-            {chatMessages.map((msg) => (
+          <div className="flex-1 flex flex-col min-h-0 bg-slate-50">
+            <div
+              id="diagnostic-chat-box"
+              className="flex-1 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] p-5 space-y-4 min-h-0"
+            >
+              {chatMessageList.visibleItems.map((msg) => (
               <div
                 key={msg.id}
                 className={`flex flex-col max-w-[80%] ${msg.sender === 'user' ? 'ml-auto items-end' : 'mr-auto items-start'
@@ -1819,6 +1866,17 @@ export default function DashboardContent(props: DashboardContentProps) {
               </div>
             )}
             <div ref={chatEndRef} />
+            </div>
+            <ListViewMoreFooter
+              shown={chatMessageList.shown}
+              total={chatMessageList.total}
+              hasMore={chatMessageList.hasMore}
+              onLoadMore={chatMessageList.loadMore}
+              remaining={chatMessageList.remaining}
+              pageSize={chatMessageList.pageSize}
+              noun="messages"
+              loadMoreLabel={`Load earlier (${Math.min(chatMessageList.remaining, chatMessageList.pageSize)})`}
+            />
           </div>
 
           {/* Quick FAQ prompt buttons triggers */}
