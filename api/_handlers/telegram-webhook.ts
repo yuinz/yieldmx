@@ -12,10 +12,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Check if it's a message
     if (update.message && update.message.text) {
       const msg = update.message;
+      if (msg.from?.is_bot) {
+        return res.status(200).json({ ok: true });
+      }
 
       // Check if it's a reply to another message
-      if (msg.reply_to_message && msg.reply_to_message.text) {
-        const replyToText = msg.reply_to_message.text;
+      if (msg.reply_to_message) {
+        const replyToText = msg.reply_to_message.text || msg.reply_to_message.caption || '';
 
         // Try to extract [UID:...]
         const uidMatch = replyToText.match(/\[UID:([^\]]+)\]/);
@@ -30,12 +33,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           
           await chatRef.add({
             text: adminReply,
-            sender: 'bot', // DashboardContent checks for 'user' and renders others as support/bot
+            sender: 'support',
             timestamp: FieldValue.serverTimestamp(),
             time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' }),
           });
 
           console.log(`Successfully routed admin reply to uid: ${uid}`);
+        } else {
+          console.log('Reply detected but no [UID:...] token found in replied message.');
         }
       }
     }

@@ -4,6 +4,7 @@ type ApiHandler = (req: VercelRequest, res: VercelResponse) => unknown;
 
 // Lazy loading prevents unrelated routes from importing heavy deps at startup.
 const ROUTES: Record<string, () => Promise<{ default: ApiHandler }>> = {
+  'configure-telegram-webhook': () => import('./_handlers/configure-telegram-webhook.js'),
   'contact-ticket': () => import('./_handlers/contact-ticket.js'),
   'create-invoice': () => import('./_handlers/create-invoice.js'),
   diag: () => import('./_handlers/diag.js'),

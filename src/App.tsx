@@ -706,14 +706,8 @@ export default function App() {
       // 1. Write to Firestore
       await sendChatMessage(firebaseUser.uid, userMsg, 'user');
 
-      // 2. Alert Admin on Telegram
-      const msgBody = `💬 <b>New Support Message</b>\n\n` +
-        `• <b>User:</b> ${firebaseUser.email}\n` +
-        `• <b>UID:</b> <code>[UID:${firebaseUser.uid}]</code>\n\n` +
-        `<i>User says:</i>\n` +
-        `"${userMsg}"`;
-
-      await sendTelegramNotification(msgBody);
+      // 2. Alert admin on Telegram (server will format sender metadata).
+      await sendTelegramNotification(userMsg);
     } catch (err) {
       console.error('Failed to send message:', err);
       setIsTypingSupport(false);

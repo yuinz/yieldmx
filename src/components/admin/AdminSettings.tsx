@@ -53,7 +53,7 @@ export default function AdminSettings({
     <div className="space-y-8 max-w-lg">
       <div>
         <h2 className="text-sm font-bold text-slate-900">Telegram alerts</h2>
-        <p className="text-[11px] text-slate-500">Bot token & chat ID for deposit/withdrawal notifications</p>
+        <p className="text-[11px] text-slate-500">Bot token & chat ID for deposit/withdrawal notifications. Webhook auto-configures on save.</p>
       </div>
 
       <form onSubmit={onSubmit} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">

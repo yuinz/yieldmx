@@ -1817,7 +1817,7 @@ export default function DashboardContent(props: DashboardContentProps) {
 
       {/* VIEW 3: DYNAMIC CHAT & SUPPORT FAQS */}
       {sidebarActiveTab === 'chat' && (
-        <div className="max-w-3xl mx-auto bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col h-[520px]">
+        <div className="max-w-3xl mx-auto bg-white rounded-3xl shadow-[0_10px_40px_-5px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col h-[calc(100dvh-220px)] min-h-[520px] max-h-[780px]">
           <div className="px-5 py-4 bg-emerald-800 text-white flex items-center justify-between select-none">
             <div>
               <h3 className="font-black text-sm tracking-tight flex items-center gap-1.5 uppercase">

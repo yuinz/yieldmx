@@ -63,7 +63,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       `💬 <b>New Support Message</b>\n\n` +
       `• <b>User:</b> ${escapeHtml(email)}\n` +
       `• <b>UID:</b> <code>[UID:${uid}]</code>\n\n` +
-      `<i>User says:</i>\n"${escapeHtml(message.trim().slice(0, 500))}"`;
+      `<i>User says:</i>\n"${escapeHtml(message.trim().slice(0, 500))}"\n\n` +
+      `↩️ <i>Reply directly to this message to send your response to the client inbox.</i>`;
     await sendTelegramAdmin(body, photoBase64);
     return res.status(200).json({ ok: true });
   } catch (err: unknown) {

@@ -12,6 +12,7 @@ dotenv.config();
 
 const API_ROUTES: Record<string, string> = {
   '/api/diag': 'api/_handlers/diag.ts',
+  '/api/configure-telegram-webhook': 'api/_handlers/configure-telegram-webhook.ts',
   '/api/contact-ticket': 'api/_handlers/contact-ticket.ts',
   '/api/create-invoice': 'api/_handlers/create-invoice.ts',
   '/api/execute-trade': 'api/_handlers/execute-trade.ts',

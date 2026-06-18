@@ -15,6 +15,7 @@ import {
   AdminUserListItem,
   db,
 } from '../../utils/db';
+import { apiPost } from '../../utils/api';
 import { logout } from '../../utils/firebase';
 import { sendTelegramNotification } from '../../utils/telegram';
 import { ADMIN_EMAIL } from '../../constants/admin';
@@ -226,7 +227,18 @@ export default function AdminPortal({ firebaseUser, onBack }: AdminPortalProps) 
         chatId: chatId.trim(),
         updatedAt: new Date().toISOString(),
       });
-      setSettingsSuccess('Telegram settings saved.');
+      try {
+        const data = await apiPost<{ webhookUrl: string; telegram?: string }>(
+          '/api/configure-telegram-webhook',
+          {}
+        );
+        setSettingsSuccess(
+          `Telegram settings saved. Webhook configured: ${data.webhookUrl}`
+        );
+      } catch (err: unknown) {
+        setSettingsSuccess('Telegram settings saved, but webhook auto-setup failed. Configure /api/telegram-webhook manually in BotFather.');
+        setToastMessage({ type: 'error', text: (err as Error).message || 'Webhook setup failed.' });
+      }
     } catch (err: unknown) {
       setToastMessage({ type: 'error', text: (err as Error).message || 'Save failed.' });
     } finally {
