@@ -16,6 +16,10 @@ export interface PlatformWire {
   beneficiaryName: string;
   routingNumber: string;
   accountNumber: string;
+  domesticWireRouting?: string;
+  directDepositRouting?: string;
+  bankAddressLine1?: string;
+  bankAddressLine2?: string;
   swiftBic?: string;
 }
 

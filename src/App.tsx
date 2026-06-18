@@ -55,11 +55,14 @@ const LANDING_IMAGES = {
 } as const;
 
 const DEFAULT_PLATFORM_WIRE: PlatformWire = {
-  bankName: 'YieldMax Escrow Bank NY, LLC',
-  beneficiaryName: 'YieldMax FX Operations',
-  routingNumber: '021000021',
-  accountNumber: '••••••••••',
-  swiftBic: 'CHASUS33XXX',
+  bankName: 'Wells Fargo',
+  beneficiaryName: 'YieldMax FX',
+  routingNumber: '121000248',
+  accountNumber: '5924351124',
+  domesticWireRouting: '121000248',
+  directDepositRouting: '054001220',
+  bankAddressLine1: '215 Pennsylvania Ave SE',
+  bankAddressLine2: 'Washington, DC 20003',
 };
 
 function formatTaxIdInput(value: string): string {
@@ -682,7 +685,7 @@ export default function App() {
     }
   };
 
-  const platformWireDisplay = platformWire || DEFAULT_PLATFORM_WIRE;
+  const platformWireDisplay: PlatformWire = { ...(platformWire || {}), ...DEFAULT_PLATFORM_WIRE };
   // ─── Chat handler ─────────────────────────────────────────────────────────
   const handleSendChatMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
