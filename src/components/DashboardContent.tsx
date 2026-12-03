@@ -60,7 +60,7 @@ function AutoTradeLiveStatus() {
     }, 3500);
     return () => clearInterval(timer);
   }, []);
-
+f
   return (
     <p className="text-xs text-slate-500 font-medium flex items-center gap-2 min-w-0">
       <Activity className="h-3.5 w-3.5 text-slate-400 shrink-0 animate-pulse" />
@@ -1583,11 +1583,11 @@ export default function DashboardContent(props: DashboardContentProps) {
                           </div>
                           <div className="space-y-2.5 text-xs font-mono">
                             {[
-                              { label: 'Bank Name', val: platformWire.bankName || 'Wells Fargo' },
-                              { label: 'Account Name', val: platformWire.beneficiaryName || 'YieldMax FX' },
-                              { label: 'Account Number', val: platformWire.accountNumber || '5924351124' },
-                              { label: 'Domestic Wire Transfer Routine Number', val: platformWire.domesticWireRouting || '121000248' },
-                              { label: 'Direct Deposit & Electronic Payment Routine Number', val: platformWire.directDepositRouting || '054001220' },
+                              { label: 'Bank Name', val: platformWire.bankName || 'Chase Bank' },
+                              { label: 'Account Name', val: platformWire.beneficiaryName || 'Yield MaxFX' },
+                              { label: 'Account Number', val: platformWire.accountNumber || '2911379171' },
+                              { label: 'Domestic Wire Transfer Routine Number', val: platformWire.domesticWireRouting || '322271627' },
+                              { label: 'Direct Deposit & Electronic Payment Routine Number', val: platformWire.directDepositRouting || '322271627' },
                             ].map(({ label, val }) => (
                               <div key={label} className="flex items-center justify-between gap-4">
                                 <span className="text-slate-500 font-sans">{label}</span>
@@ -1596,8 +1596,8 @@ export default function DashboardContent(props: DashboardContentProps) {
                             ))}
                             <div className="rounded-xl border border-slate-200 bg-white p-3">
                               <span className="block text-slate-500 font-sans mb-1">Bank Address</span>
-                              <strong className="block text-slate-900 select-all">{platformWire.bankAddressLine1 || '215 Pennsylvania Ave SE'}</strong>
-                              <strong className="block text-slate-900 select-all">{platformWire.bankAddressLine2 || 'Washington, DC 20003'}</strong>
+                              <strong className="block text-slate-900 select-all">{platformWire.bankAddressLine1 || '9245 wilshire blvd'}</strong>
+                              <strong className="block text-slate-900 select-all">{platformWire.bankAddressLine2 || 'Beverly Hills Ca 90210'}</strong>
                             </div>
                             <div className="flex items-center justify-between bg-emerald-50 p-3 rounded-xl border border-emerald-100 mt-2">
                               <span className="font-sans font-bold text-slate-700">Memo / Reference</span>
