@@ -19,7 +19,7 @@ import {
   getDocs,
 } from 'firebase/firestore';
 import { initializeApp, getApps } from 'firebase/app';
-import firebaseConfig from '../../firebase-applet-config.json';
+import firebaseConfig from '../firebase-applet-config.json';
 import type {
   Account,
   Transaction,
