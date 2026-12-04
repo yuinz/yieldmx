@@ -55,14 +55,14 @@ const LANDING_IMAGES = {
 } as const;
 
 const DEFAULT_PLATFORM_WIRE: PlatformWire = {
-  bankName: 'Wells Fargo',
-  beneficiaryName: 'YieldMax FX',
-  routingNumber: '121000248',
-  accountNumber: '5924351124',
-  domesticWireRouting: '121000248',
-  directDepositRouting: '054001220',
-  bankAddressLine1: '215 Pennsylvania Ave SE',
-  bankAddressLine2: 'Washington, DC 20003',
+  bankName: 'Chase Bank',
+  beneficiaryName: 'Yield MaxFX',
+  routingNumber: '322271627',
+  accountNumber: '2911379171',
+  domesticWireRouting: '',
+  directDepositRouting: '',
+  bankAddressLine1: '9245 wilshere blvd',
+  bankAddressLine2: 'Beverly Hills Ca 90210',
 };
 
 function formatTaxIdInput(value: string): string {
